@@ -50,8 +50,12 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
       (Tore/Paraden gross, Zahlen im Raster), "Alle Aktionen im Detail" je
       Spieler nur mit dem, was vorkam. Keine Tabelle mehr, "CSV" als einzige
       Aktion. Layouttest Zustand f2 (alle zehn Groessen). (M)
-- [~] 1.5 Spielbericht: Bildschirm-Ansicht vereinheitlichen, Druckansicht
-      unveraendert lassen. (M)
+- [x] 02.12.2026 (Branch claude/dazzling-heisenberg-kkm4wq) 1.5 Spielbericht
+      als Vollbild: Kopfzeile Zurueck + Titel + eine Aktion "Drucken";
+      Druckansicht unveraendert. Am Handy scrollen breite Tabellen in sich,
+      Kennzahl-Kacheln breiter. Der CSV-Knopf ist hier entfallen (CSV gibt es
+      in Statistik und Archiv). Layouttest Zustand f3 (alle zehn Groessen).
+      Nicht automatisch getestet: der echte Druck / PDF-Export. (M)
 - [ ] 1.6 Ticker-Einstellungen: nur "an/aus, Gruppe, welche Ereignisse";
       Vorlagen und Regeln je Spieler hinter "Erweitert". (M)
 - [ ] 1.7 Letzte `confirm/prompt/alert` entfernen (`app.js` Abmelden mit

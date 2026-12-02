@@ -591,7 +591,7 @@
         const inhalt = U.Vollbild.oeffne({
             id: REPORT_ID,
             titel: 'Spielbericht',
-            aktion: { text: 'Drucken / PDF', onClick: printReport },
+            aktion: { text: 'Drucken', onClick: printReport },
             onZu: nachSchliessen
         });
         // Der Bericht liegt in einem eigenen Behaelter (fuer den Druck).
