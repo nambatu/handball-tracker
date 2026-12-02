@@ -594,7 +594,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent-color); }
 
 .rep-kpis {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
     gap: 8px;
     margin-bottom: 22px;
 }
@@ -674,7 +674,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent-color); }
 
 .rep-foot { text-align: center; color: #898781; font-size: 10.5px; margin: 26px 0 0; }
 
-@media (max-width: 700px) {
+@media screen and (max-width: 700px) {
+    /* Breite Tabellen scrollen in sich, statt den ganzen Bericht zu weiten. */
+    .rep-sheet .rep-table { display: block; max-width: 100%; overflow-x: auto; }
     .rep-sheet { padding: 16px 14px; font-size: 12px; }
     .rep-score-num { font-size: 34px; }
     .rep-team-name { font-size: 15px; }
