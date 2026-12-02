@@ -842,6 +842,42 @@ async function laufViewport(browser, base, vp) {
             await sleep(150);
             await foto(page, vp, 'statistik-unten');
             await schliesseOverlay(page, e, 'statistik', 'f2-statistik');
+
+            // (f3) Spielbericht (Vollbild): Kopfzeile mit Zurueck, Titel, genau eine Aktion
+            await overlayOeffnen(page, 'bericht');
+            await page.waitForSelector('#report-view .rep-sheet', { state: 'visible', timeout: 5000 });
+            await sleep(400);
+            await messe(page, e, vp, 'f3-bericht', { schrift: false });
+            await foto(page, vp, 'bericht');
+            const bk = await page.evaluate(function () {
+                const v = document.getElementById('report-view');
+                const inh = v.querySelector('.vollbild-inhalt');
+                const bogen = v.querySelector('.rep-sheet');
+                const kopf = v.querySelector('.vollbild-kopf');
+                return {
+                    titel: (v.querySelector('.vollbild-titel') || {}).textContent,
+                    aktion: Array.from(v.querySelectorAll('.vollbild-aktion button')).map(function (b) { return b.textContent.trim(); }),
+                    alteLeiste: v.querySelectorAll('.report-toolbar').length,
+                    scrollt: getComputedStyle(inh).overflowY === 'auto',
+                    breiter: inh.scrollWidth - inh.clientWidth,
+                    bogenBreit: bogen ? Math.round(bogen.getBoundingClientRect().width) : 0,
+                    kopfOben: kopf ? Math.round(kopf.getBoundingClientRect().top) : -1,
+                    text: v.textContent
+                };
+            });
+            const breite = vp.w;
+            if (bk.titel !== 'Spielbericht') melde(e, 9, 'f3-bericht', 'Titel "' + bk.titel + '"');
+            if (bk.aktion.length !== 1 || !/Drucken/.test(bk.aktion[0])) melde(e, 9, 'f3-bericht', 'Aktion "' + bk.aktion.join(',') + '" statt genau "Drucken"');
+            if (bk.alteLeiste) melde(e, 9, 'f3-bericht', 'Alte Werkzeugleiste noch da');
+            if (!bk.scrollt) melde(e, 9, 'f3-bericht', 'Inhalt scrollt nicht');
+            if (bk.breiter > 1) melde(e, 1, 'f3-bericht', 'Bericht seitlich ' + bk.breiter + ' px zu breit');
+            if (bk.bogenBreit > breite) melde(e, 1, 'f3-bericht', 'Bogen ' + bk.bogenBreit + ' px breiter als der Bildschirm');
+            if (bk.kopfOben !== 0) melde(e, 9, 'f3-bericht', 'Kopfzeile nicht oben (' + bk.kopfOben + ')');
+            if (bk.text.indexOf('Handball Tracker') < 0) melde(e, 9, 'f3-bericht', 'Bericht ohne Fusszeile');
+            await page.evaluate(function () { const i = document.querySelector('#report-view .vollbild-inhalt'); i.scrollTop = i.scrollHeight; });
+            await sleep(150);
+            await foto(page, vp, 'bericht-unten');
+            await schliesseOverlay(page, e, 'bericht', 'f3-bericht');
         } catch (err) {
             melde(e, 9, 'f2-statistik', 'Statistik: ' + String(err.message).split('\n')[0]);
             await page.evaluate(function () { if (window.UI && window.UI.Vollbild) window.UI.Vollbild.schliesse('stats-view'); });
@@ -1046,7 +1082,7 @@ async function laufViewport(browser, base, vp) {
             await page.locator('#archive-view .archiv-karte', { hasText: archivName }).tap({ timeout: 3000 });
             await page.locator('.sheet:not([hidden]) .sheet-panel button', { hasText: 'Bericht ansehen' }).tap({ timeout: 3000 });
             await page.waitForSelector('#report-view', { state: 'visible', timeout: 8000 });
-            await page.locator('#report-view button', { hasText: 'Schließen' }).first().tap({ timeout: 3000 });
+            await page.locator('#report-view button', { hasText: 'Zurück' }).first().tap({ timeout: 3000 });
             await page.waitForSelector('#archive-view .archiv-karte', { state: 'visible', timeout: 5000 })
                 .catch(function () { melde(e, 9, 'h-archiv', 'Nach dem Bericht kam nicht die Archivliste'); });
             if (await page.locator('#report-view').isVisible()) melde(e, 9, 'h-archiv', 'Bericht blieb offen');

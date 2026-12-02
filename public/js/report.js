@@ -581,15 +581,28 @@
     // ANZEIGE & DRUCK
     // ===============================================================
 
+    const REPORT_ID = 'report-view';
+
     function showReport(spieler, aktionen, meta) {
-        const view = document.getElementById('report-view');
-        const body = document.getElementById('report-content');
-        if (!view || !body) return;
+        const U = window.UI;
+        if (!U || !U.Vollbild) return;
         // Archivspiele koennen aus der Zeit vor dem team-Feld stammen.
         if (window.Store && window.Store.migriereTeamFeld) window.Store.migriereTeamFeld(spieler);
+        const inhalt = U.Vollbild.oeffne({
+            id: REPORT_ID,
+            titel: 'Spielbericht',
+            aktion: { text: 'Drucken / PDF', onClick: printReport },
+            onZu: nachSchliessen
+        });
+        // Der Bericht liegt in einem eigenen Behaelter (fuer den Druck).
+        let body = inhalt.querySelector('#report-content');
+        if (!body) {
+            body = document.createElement('div');
+            body.id = 'report-content';
+            inhalt.appendChild(body);
+        }
         body.innerHTML = buildReport(spieler, aktionen, meta);
-        view.style.display = 'flex';
-        body.scrollTop = 0;
+        inhalt.scrollTop = 0;
     }
 
     function showCurrentReport() {
@@ -633,8 +646,11 @@
     }
 
     function closeReport() {
-        const view = document.getElementById('report-view');
-        if (view) view.style.display = 'none';
+        if (window.UI && window.UI.Vollbild) window.UI.Vollbild.schliesse(REPORT_ID);
+    }
+
+    /** Nach dem Schliessen (Zurueck-Knopf): bei Archivberichten zurueck zur Liste. */
+    function nachSchliessen() {
         if (zurueckZumArchiv) {
             zurueckZumArchiv = false;
             if (typeof window.openArchiveModal === 'function') window.openArchiveModal();
