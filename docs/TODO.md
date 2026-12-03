@@ -63,6 +63,14 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
 
 ## 2. Spiel und Feld
 
+- [x] 03.12.2026 (Branch claude/dazzling-heisenberg-kkm4wq) 2.0 Aktionen
+      nachtragen: im Verlauf Knopf "Nachtragen" -> Spielzeit (mm:ss), Spieler,
+      Aktion (und Unteraktion) waehlen; die Aktion wird nach Spielzeit
+      einsortiert (Verlauf sortiert jetzt nach Spielzeit), geht auch nach dem
+      Abpfiff, mit "Rueckgaengig". Layouttest Zustand f-nachtrag. Bewusst
+      weggelassen: Assist (nachtraeglich ueber Antippen im Verlauf setzbar) und
+      Wirkung von Zeitstrafe/Karte auf die Sperre am Feld (nur Statistik).
+      Torwart beim Nachtrag = der aktuell im Tor stehende. (M)
 - [ ] 2.1 Auszeiten mit ins Archiv und in den Spielbericht (heute mit dem
       Spiel geloescht). (S)
 - [ ] 2.2 Aufraeumen: `UI.vergissUhrWahl` und der veraltete Aufruf in
