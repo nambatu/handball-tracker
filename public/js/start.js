@@ -521,6 +521,11 @@
             initialisiert = true;
             window.Sync.onChange(function () { if (aktuell === 'start') zeichne(); });
             beobachteOverlays();
+            // Die Ticker-Ansicht entsteht erst beim Oeffnen (Vollbild-Baukasten),
+            // der Beobachter sieht sie nicht; sie meldet das Schliessen selbst.
+            document.addEventListener('ticker-zu', function () {
+                if (aktuell === 'start') { tickerLaden(); zeichne(); }
+            });
             el('start-kader').addEventListener('change', mannschaftGewaehlt);
             el('start-ticker').addEventListener('change', tickerUmschalten);
         }

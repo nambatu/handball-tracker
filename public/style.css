@@ -947,116 +947,45 @@ input:focus, select:focus { outline: none; border-color: var(--accent-color); }
     color: #e8b04f;
 }
 
-/* --- Einstellansicht --- */
-
-.ticker-block {
-    margin-bottom: 22px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid rgba(152, 162, 176, 0.18);
+/* --- Ticker-Einstellungen (Vollbild) --- */
+.ticker-inhalt { display: grid; gap: 12px; }
+.ticker-inhalt .formfehler { margin: 0; }
+.ticker-inhalt .karte { margin: 0; }
+.ticker-inhalt input[type=text], .ticker-inhalt select { display: block; width: 100%; min-height: var(--touch); box-sizing: border-box; }
+.ticker-inhalt .feld-label { margin-top: var(--abstand-4, 16px); }
+.ticker-inhalt .feld-label:first-of-type { margin-top: 0; }
+.ticker-laden-knopf { margin-top: 12px; }
+/* Haken-Zeile: das unsichtbare Eingabefeld deckt die ganze Zeile ab (44 px hoch
+   treffbar), gezeichnet wird der Haken vom Span daneben. */
+.ticker-haken-zeile { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.ticker-haken-zeile input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.ticker-haken {
+    position: relative; flex: 0 0 auto; width: 22px; height: 22px; border-radius: 6px;
+    background: var(--raised-bg); border: 1px solid var(--border-color);
 }
-
-.ticker-block:last-child { border-bottom: none; }
-
-.ticker-block h3 {
-    margin: 0 0 10px;
-    font-size: 1rem;
+.ticker-haken-zeile input:checked + .ticker-haken { background: var(--accent-strong); border-color: var(--accent-strong); }
+.ticker-haken-zeile input:checked + .ticker-haken::after {
+    content: ''; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
-
-.ticker-hinweis {
-    font-size: 0.82rem;
-    line-height: 1.5;
-    color: var(--text-muted);
-    margin: 8px 0 0;
+.ticker-haken-zeile input:focus-visible + .ticker-haken { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.ticker-schalter-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 16px; }
+.ticker-erweitert > summary {
+    display: flex; align-items: center; min-height: var(--touch); cursor: pointer;
+    font-size: 1.125rem; font-weight: 700; list-style: none;
 }
-
-.ticker-hinweis code {
-    font-size: 0.95em;
-    background: rgba(152, 162, 176, 0.14);
-    padding: 1px 5px;
-    border-radius: 4px;
-    /* Die Platzhalterliste ist lang; ohne das sprengt sie schmale
-       Bildschirme nach rechts. */
-    word-break: break-word;
-}
-
-.ticker-schalter {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    /* 44px, damit die Schalter auch mit Daumen am Spielfeldrand
-       treffbar sind - dieselbe Regel wie bei den Aktionsknoepfen. */
-    min-height: 44px;
-    cursor: pointer;
-}
-
-.ticker-schalter input { width: 20px; height: 20px; flex: 0 0 auto; }
-
-.ticker-haupt { font-size: 1.05rem; }
-
-.ticker-schalter-liste {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 2px 16px;
-}
-
-.ticker-gruppe-zeile {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-}
-
-.ticker-gruppe-zeile select {
-    flex: 1 1 200px;
-    min-height: 44px;
-    padding: 8px 10px;
-}
-
-.ticker-feld {
-    display: block;
-    margin-top: 12px;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-}
-
-.ticker-feld input {
-    display: block;
-    width: 100%;
-    margin-top: 5px;
-    min-height: 44px;
-    padding: 8px 10px;
-    box-sizing: border-box;
-}
-
+.ticker-erweitert > summary::-webkit-details-marker { display: none; }
+.ticker-erweitert > summary::after { content: '+'; margin-left: auto; color: var(--text-muted); font-size: 1.4rem; }
+.ticker-erweitert[open] > summary::after { content: '\2212'; }
+.ticker-unter { margin: var(--abstand-4, 16px) 0 8px; font-size: 1rem; }
+.ticker-erweitert code { background: rgba(152, 162, 176, 0.14); padding: 1px 5px; border-radius: 4px; word-break: break-word; }
 .ticker-vorlage { margin-top: 14px; }
-
-.ticker-vorlage-kopf {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 5px;
-}
-
+.ticker-vorlage-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
 .ticker-vorlage textarea {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 9px 10px;
-    font: inherit;
-    font-size: 0.9rem;
-    line-height: 1.45;
-    resize: vertical;
+    width: 100%; box-sizing: border-box; padding: 9px 10px; font: inherit; font-size: 16px; line-height: 1.45; resize: vertical;
+    background: rgba(0,0,0,0.2); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-color);
 }
-
-.ticker-zurueck {
-    background: none;
-    border: none;
-    color: var(--accent-color);
-    font-size: 0.78rem;
-    cursor: pointer;
-    padding: 4px 2px;
-    text-decoration: underline;
-}
+.ticker-vorlage textarea:focus { outline: none; border-color: var(--accent-color); }
 
 /* Die Vorschau sieht aus wie eine Nachricht, nicht wie ein Formularfeld -
    sonst liest man sie als Eingabe statt als Ergebnis. */
@@ -1080,17 +1009,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent-color); }
     font-style: italic;
 }
 
-.ticker-meldung { margin: 10px 0 0; font-size: 0.88rem; }
-.ticker-ok { color: #7fd3ad; }
 .ticker-fehler { color: #f2a3a6; }
 .ticker-laden { color: var(--text-muted); }
-
-.ticker-fuss {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 18px;
-}
 
 /* --- Sprueche an der Spielerzeile --- */
 
@@ -1880,7 +1800,6 @@ body.is-dragging-player .court-player-node { pointer-events: none; }
 .overlay-content > .close-btn:last-child {
     position: sticky; bottom: 0; width: 100%; min-height: 48px; margin-top: 12px; background: #2a313b;
 }
-.ticker-fuss { position: sticky; bottom: 0; background: var(--panel-bg); padding: 10px 0 2px; }
 
 /* Nur der neueste Hinweis ist sichtbar. Mehrere gestapelte "Rueckgaengig"-Knoepfe
    lagen sonst ueber der Bank und dem Aktions-Sheet - ein Tipp daneben nahm das

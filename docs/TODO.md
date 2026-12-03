@@ -56,8 +56,13 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
       Kennzahl-Kacheln breiter. Der CSV-Knopf ist hier entfallen (CSV gibt es
       in Statistik und Archiv). Layouttest Zustand f3 (alle zehn Groessen).
       Nicht automatisch getestet: der echte Druck / PDF-Export. (M)
-- [ ] 1.6 Ticker-Einstellungen: nur "an/aus, Gruppe, welche Ereignisse";
-      Vorlagen und Regeln je Spieler hinter "Erweitert". (M)
+- [x] 03.12.2026 (Branch claude/dazzling-heisenberg-wb561g) 1.6 Ticker-
+      Einstellungen als Vollbild: oben nur Ticker an/aus, WhatsApp-Gruppe und
+      "Was wird getickert?"; KI-Analyse und Standardtexte (mit Vorschau) hinter
+      "Erweitert". Aktion "Speichern" in der Kopfzeile, Haken-Zeilen 44 px hoch.
+      Layouttest Zustand f4 (alle zehn Groessen, mit Attrappe fuer den Server).
+      Der Eigene-Spruch-je-Spieler bleibt im Spieler-Blatt (Kader). Nicht
+      getestet: echter Ticker-Server (kommt mit 4.x). (M)
 - [ ] 1.7 Letzte `confirm/prompt/alert` entfernen (`app.js` Abmelden mit
       ungesicherten Daten, Rest in `ui.js`/`stats.js`). (S)
 
@@ -114,6 +119,11 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
       Countdown bei gesperrtem Bildschirm, iPhone-Notch.
 
 ## Ideen (ungeprueft, erst nach Ruecksprache mit Julian nach oben)
+
+- (aus 1.6) Beim Zurueck aus dem Ticker gehen ungespeicherte Aenderungen still
+  verloren; ggf. Rueckfrage ueber `UI.bestaetigen`. Die Ereignis-Namen aus
+  `lib/ticker.js` (z. B. "Gegentor") sind schon lesbar, die Attrappe im Test
+  nicht.
 
 - (aus 1.2) Der Test legt Mannschaften "Tagesbau-Probe ..." an und loescht sie
   wieder; bleibt ein Lauf mittendrin haengen, bleiben sie im Testkonto stehen.

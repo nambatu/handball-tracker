@@ -885,6 +885,114 @@ async function laufViewport(browser, base, vp) {
             if (vorherAktionen) await page.evaluate(function (a) { window.Store.saveActions(a); }, vorherAktionen);
         }
 
+        // (f4) Ticker-Einstellungen (Vollbild): oben nur an/aus, Gruppe, Ereignisse;
+        // Texte und KI hinter "Erweitert". Der Ticker-Server gehoert zum Umzug
+        // (4.x), darum antwortet hier eine Attrappe.
+        try {
+            await page.evaluate(function () {
+                const echt = window.fetch;
+                window.__tickerPut = null;
+                window.__tickerEcht = echt;
+                const konf = { aktiv: false, chatId: null, ereignisse: {}, vorlagen: {}, regeln: [], kiAnalyse: true, kiHinweis: '' };
+                const antw = function (code, obj) { return new Response(JSON.stringify(obj), { status: code, headers: { 'Content-Type': 'application/json' } }); };
+                window.fetch = function (res, cfg) {
+                    const u = String(res && res.url ? res.url : res);
+                    if (u.indexOf('/api/ticker/config') >= 0) {
+                        if (cfg && cfg.method === 'PUT') {
+                            window.__tickerPut = JSON.parse(cfg.body);
+                            Object.assign(konf, window.__tickerPut);
+                            return Promise.resolve(antw(200, { konfiguration: konf }));
+                        }
+                        const ev = ['tor', 'torGast', 'parade', 'siebenmeterRaus', 'zeitstrafe', 'gelb', 'rot', 'blau', 'rest10', 'rest5', 'rest1', 'ende', 'fehlwurf', 'ballverlust', 'ballgewinn'];
+                        return Promise.resolve(antw(200, {
+                            konfiguration: konf,
+                            ereignisse: ev.map(function (k) { return { schluessel: k, label: k === 'tor' ? 'Tor' : (k === 'siebenmeterRaus' ? 'Siebenmeter herausgeholt' : 'Ereignis ' + k) }; }),
+                            standardvorlagen: ev.reduce(function (o, k) { o[k] = '*{kurzname}* ' + k + ' {stand}'; return o; }, {}),
+                            gatewayVorhanden: false, kiVorhanden: true
+                        }));
+                    }
+                    if (u.indexOf('/api/ticker/preview') >= 0) return Promise.resolve(antw(200, { text: 'Vorschau 12:11' }));
+                    if (u.indexOf('/api/ticker/') >= 0) return Promise.resolve(antw(503, { error: 'kein Gateway', chats: [] }));
+                    return echt.apply(null, arguments);
+                };
+            });
+            await overlayOeffnen(page, 'ticker');
+            await page.waitForSelector('#ticker-inhalt #ticker-aktiv', { state: 'attached', timeout: 5000 });
+            await sleep(400);
+            await messe(page, e, vp, 'f4-ticker', { schrift: false });
+            await foto(page, vp, 'ticker');
+            const tk = await page.evaluate(function () {
+                const v = document.getElementById('ticker-view');
+                const inh = v.querySelector('.vollbild-inhalt');
+                const sichtbar = function (el) { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && el.checkVisibility({ checkVisibilityCSS: true, opacityProperty: false }); };
+                return {
+                    titel: (v.querySelector('.vollbild-titel') || {}).textContent,
+                    aktion: Array.from(v.querySelectorAll('.vollbild-aktion button')).map(function (b) { return b.textContent.trim(); }),
+                    aktionAktiv: !v.querySelector('.vollbild-aktion button').disabled,
+                    alteFuss: v.querySelectorAll('.ticker-fuss').length,
+                    inlineStile: Array.from(v.querySelectorAll('#ticker-inhalt [style]')).filter(function (x) { return x.getAttribute('style').trim() !== ''; }).map(function (x) { return x.outerHTML.slice(0, 70); }).slice(0, 2).join(' | '),
+                    emoji: /\p{Extended_Pictographic}/u.test(v.textContent),
+                    schalterSichtbar: sichtbar(v.querySelector('#ticker-aktiv + .schalter-spur')),
+                    ereignisBoxen: Array.from(v.querySelectorAll('input[data-ereignis]')).filter(function (b) { return b.checkVisibility(); }).length,
+                    textareaSichtbar: Array.from(v.querySelectorAll('textarea')).filter(sichtbar).length,
+                    kiSichtbar: !!v.querySelector('#ticker-ki') && sichtbar(v.querySelector('#ticker-ki')),
+                    erweitert: !!v.querySelector('details.ticker-erweitert > summary'),
+                    erweitertOffen: v.querySelector('details.ticker-erweitert').open,
+                    gruppeSichtbar: sichtbar(v.querySelector('#ticker-chatid')),
+                    breiter: inh.scrollWidth - inh.clientWidth,
+                    kopfOben: Math.round(v.querySelector('.vollbild-kopf').getBoundingClientRect().top)
+                };
+            });
+            if (tk.titel !== 'Ticker') melde(e, 9, 'f4-ticker', 'Titel "' + tk.titel + '"');
+            if (tk.aktion.length !== 1 || !/Speichern/.test(tk.aktion[0])) melde(e, 9, 'f4-ticker', 'Aktion "' + tk.aktion.join(',') + '" statt genau "Speichern"');
+            if (!tk.aktionAktiv) melde(e, 9, 'f4-ticker', 'Speichern gesperrt, obwohl geladen');
+            if (tk.alteFuss) melde(e, 9, 'f4-ticker', 'Alte Fusszeile mit Knoepfen noch da');
+            if (tk.inlineStile) melde(e, 9, 'f4-ticker', 'Inline-Stile: ' + tk.inlineStile);
+            if (tk.emoji) melde(e, 9, 'f4-ticker', 'Emoji im Text');
+            if (!tk.schalterSichtbar) melde(e, 9, 'f4-ticker', 'An/aus-Schalter nicht sichtbar');
+            if (!tk.gruppeSichtbar) melde(e, 9, 'f4-ticker', 'Gruppenfeld nicht sichtbar');
+            if (tk.ereignisBoxen < 12) melde(e, 9, 'f4-ticker', 'Nur ' + tk.ereignisBoxen + ' Ereignis-Schalter sichtbar');
+            if (!tk.erweitert || tk.erweitertOffen) melde(e, 9, 'f4-ticker', 'Erweitert fehlt oder ist schon offen');
+            if (tk.textareaSichtbar || tk.kiSichtbar) melde(e, 9, 'f4-ticker', 'Standardtexte/KI stehen nicht hinter Erweitert');
+            if (tk.breiter > 1) melde(e, 1, 'f4-ticker', 'Ticker seitlich ' + tk.breiter + ' px zu breit');
+            if (tk.kopfOben !== 0) melde(e, 9, 'f4-ticker', 'Kopfzeile nicht oben (' + tk.kopfOben + ')');
+
+            // Erweitert aufklappen: Texte, KI und Vorschau erscheinen
+            await page.locator('#ticker-view .ticker-erweitert > summary').scrollIntoViewIfNeeded();
+            await page.tap('#ticker-view .ticker-erweitert > summary');
+            await sleep(700);
+            await messe(page, e, vp, 'f4-ticker-erweitert', { schrift: false });
+            const ex = await page.evaluate(function () {
+                const v = document.getElementById('ticker-view');
+                const t = v.querySelector('textarea');
+                return { offen: v.querySelector('details').open, textarea: !!t && t.getBoundingClientRect().height > 0,
+                         ki: !!v.querySelector('#ticker-ki'), vorschau: (v.querySelector('.ticker-vorschau') || {}).textContent,
+                         schrift: t ? parseFloat(getComputedStyle(t).fontSize) : 0 };
+            });
+            if (!ex.offen || !ex.textarea || !ex.ki) melde(e, 9, 'f4-ticker', 'Erweitert zeigt Texte/KI nicht');
+            if (ex.vorschau !== 'Vorschau 12:11') melde(e, 9, 'f4-ticker', 'Vorschau "' + ex.vorschau + '"');
+            if (ex.schrift < 16) melde(e, 9, 'f4-ticker', 'Textfeld-Schrift ' + ex.schrift + ' px (iPhone zoomt unter 16)');
+            await page.evaluate(function () { const i = document.querySelector('#ticker-view .vollbild-inhalt'); i.scrollTop = i.scrollHeight; });
+            await sleep(150);
+            await foto(page, vp, 'ticker-unten');
+
+            // Schalten, Gruppe eintragen, Speichern: Server bekommt die Werte, Ansicht schliesst
+            await page.evaluate(function () { document.querySelector('#ticker-view .vollbild-inhalt').scrollTop = 0; });
+            await sleep(100);
+            await page.tap('#ticker-view .schalter');
+            await page.fill('#ticker-chatid', '491511111-22222@g.us');
+            await page.tap('#ticker-speichern');
+            await sleep(900);
+            const sp = await page.evaluate(function () { return { put: window.__tickerPut, offen: document.getElementById('ticker-view').style.display }; });
+            if (!sp.put || sp.put.aktiv !== true || sp.put.chatId !== '491511111-22222@g.us') melde(e, 9, 'f4-ticker', 'Speichern sendet falsch: ' + JSON.stringify(sp.put && { a: sp.put.aktiv, c: sp.put.chatId }));
+            if (sp.offen !== 'none') melde(e, 9, 'f4-ticker', 'Ansicht schliesst nach Speichern nicht');
+        } catch (err) {
+            melde(e, 10, 'f4-ticker', 'Ticker: ' + String(err.message).split('\n')[0]);
+            await page.evaluate(function () { if (window.UI && window.UI.Vollbild) window.UI.Vollbild.schliesse('ticker-view'); });
+        } finally {
+            await page.evaluate(function () { if (window.__tickerEcht) { window.fetch = window.__tickerEcht; window.__tickerEcht = null; } });
+        }
+
         // 10: alle weiteren Overlays aus dem Menue
         for (const n of ['statistik', 'bericht', 'kader', 'ticker', 'archiv']) {
             try {

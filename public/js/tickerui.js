@@ -31,25 +31,47 @@
     // ---------------------------------------------------------------
     // Oeffnen / Schliessen
     // ---------------------------------------------------------------
+    // Vollbild-Ansicht aus dem Baukasten (UI.Vollbild): Zurueck, Titel und
+    // genau eine Aktion "Speichern". Oben nur das Noetigste (an/aus, Gruppe,
+    // welche Ereignisse); Texte und KI stehen hinter "Erweitert".
+
+    const ID = 'ticker-view';
 
     async function oeffne() {
-        const sicht = el('ticker-view');
-        if (!sicht) return;
-        sicht.style.display = 'flex';
-        el('ticker-body').innerHTML = '<p class="ticker-laden">Lade Einstellungen…</p>';
+        const inhalt = window.UI.Vollbild.oeffne({
+            id: ID,
+            titel: 'Ticker',
+            aktion: { text: 'Speichern', onClick: speichere },
+            onZu: function () {
+                entwurf = null;
+                document.dispatchEvent(new Event('ticker-zu'));
+            }
+        });
+        let wurzel = el('ticker-inhalt');
+        if (!wurzel) {
+            wurzel = document.createElement('div');
+            wurzel.id = 'ticker-inhalt';
+            wurzel.className = 'ticker-inhalt';
+            inhalt.appendChild(wurzel);
+        }
+        const speicherKnopf = document.querySelector('#' + ID + ' .vollbild-aktion-knopf');
+        if (speicherKnopf) { speicherKnopf.id = 'ticker-speichern'; speicherKnopf.disabled = true; }
+        wurzel.innerHTML = '<section class="karte"><p class="ticker-laden">Lade Einstellungen…</p></section>';
 
         const k = await window.Ticker.laden();
         if (!k) {
-            el('ticker-body').innerHTML = '<p class="ticker-fehler">' + esc(window.Ticker.ladeHinweis || 'Einstellungen nicht ladbar. Ohne Verbindung geht das nicht.') + '</p>';
+            wurzel.innerHTML = '<section class="karte"><p class="ticker-fehler">'
+                + esc(window.Ticker.ladeHinweis || 'Einstellungen nicht ladbar. Ohne Verbindung geht das nicht.')
+                + '</p></section>';
             return;
         }
         entwurf = JSON.parse(JSON.stringify(k));
+        if (speicherKnopf) speicherKnopf.disabled = false;
         zeichne();
     }
 
     function schliesse() {
-        const sicht = el('ticker-view');
-        if (sicht) sicht.style.display = 'none';
+        window.UI.Vollbild.schliesse(ID);
         entwurf = null;
     }
 
@@ -63,8 +85,9 @@
 
         const schalter = ereignisse.map(function (e) {
             const an = entwurf.ereignisse[e.schluessel] !== false;
-            return '<label class="ticker-schalter">'
+            return '<label class="ticker-haken-zeile">'
                 + '<input type="checkbox" data-ereignis="' + esc(e.schluessel) + '"' + (an ? ' checked' : '') + '>'
+                + '<span class="ticker-haken" aria-hidden="true"></span>'
                 + '<span>' + esc(e.label) + '</span></label>';
         }).join('');
 
@@ -75,69 +98,69 @@
             return '<div class="ticker-vorlage">'
                 + '<div class="ticker-vorlage-kopf">'
                 + '<strong>' + esc(e.label) + '</strong>'
-                + (geaendert ? '<button class="ticker-zurueck" data-reset="' + esc(e.schluessel) + '">Auf Standard zurücksetzen</button>' : '')
+                + (geaendert ? '<button type="button" class="btn-link" data-reset="' + esc(e.schluessel) + '">Auf Standard zurücksetzen</button>' : '')
                 + '</div>'
                 + '<textarea rows="2" data-vorlage="' + esc(e.schluessel) + '">' + esc(wert) + '</textarea>'
                 + '<div class="ticker-vorschau" data-vorschau="' + esc(e.schluessel) + '"></div>'
                 + '</div>';
         }).join('');
 
-        el('ticker-body').innerHTML = ''
-            + '<div class="ticker-block">'
-            + '  <label class="ticker-schalter ticker-haupt">'
-            + '    <input type="checkbox" id="ticker-aktiv"' + (entwurf.aktiv ? ' checked' : '') + '>'
-            + '    <span><strong>Ticker aktiv</strong></span>'
-            + '  </label>'
-            + '  <p class="ticker-hinweis">Es wird nur <em>live</em> getickert. Aktionen, die länger als zwei Minuten '
-            + '  zurückliegen, gehen nicht mehr raus — ein Ticker, der nach der Halbzeitpause dreißig Nachrichten '
-            + '  nachschiebt, hilft niemandem.</p>'
-            + '</div>'
+        const ki = window.Ticker.kiVorhanden
+            ? '<label class="ticker-haken-zeile">'
+            + '  <input type="checkbox" id="ticker-ki"' + (entwurf.kiAnalyse !== false ? ' checked' : '') + '>'
+            + '  <span class="ticker-haken" aria-hidden="true"></span>'
+            + '  <span>Nach dem Schlusspfiff eine kurze Analyse posten</span>'
+            + '</label>'
+            + '<label class="feld-label" for="ticker-kihinweis">Hinweis an die KI <span class="optional">(optional)</span></label>'
+            + '<input type="text" id="ticker-kihinweis" value="' + esc(entwurf.kiHinweis || '') + '"'
+            + ' placeholder="z. B. Lobe Julian sarkastisch bis in den Himmel.">'
+            + '<p class="feld-hinweis">Kommt als eigene Nachricht kurz nach der Zusammenfassung.</p>'
+            : '<p class="feld-hinweis">Die KI-Analyse ist nicht eingerichtet.</p>';
 
-            + '<div class="ticker-block">'
-            + '  <h3>Zielgruppe</h3>'
-            + '  <div class="ticker-gruppe-zeile">'
-            + '    <select id="ticker-gruppe"><option value="">— Gruppe wählen —</option></select>'
-            + '    <button id="ticker-gruppen-laden" class="add-btn">Gruppen laden</button>'
-            + '  </div>'
-            + '  <label class="ticker-feld">Oder Gruppen-ID direkt eintragen'
-            + '    <input type="text" id="ticker-chatid" value="' + esc(entwurf.chatId || '') + '" placeholder="4915112345678-1234567890@g.us">'
-            + '  </label>'
-            + '  <p class="ticker-hinweis" id="ticker-gruppen-hinweis"></p>'
-            + '</div>'
+        el('ticker-inhalt').innerHTML = ''
+            + '<p id="ticker-meldung" class="formfehler" role="alert" hidden></p>'
 
-            + '<div class="ticker-block">'
-            + '  <h3>Was wird getickert?</h3>'
+            + '<section class="karte">'
+            + '  <h3 class="karte-titel">Ticker</h3>'
+            + '  <div class="schalter-zeile"><label class="schalter">'
+            + '    <input type="checkbox" id="ticker-aktiv" role="switch"' + (entwurf.aktiv ? ' checked' : '') + '>'
+            + '    <span class="schalter-spur" aria-hidden="true"></span>'
+            + '    <span class="schalter-text">Ticker senden</span>'
+            + '  </label></div>'
+            + '  <p class="feld-hinweis">Es wird nur live getickert. Was länger als zwei Minuten zurückliegt, geht nicht mehr raus.</p>'
+            + '</section>'
+
+            + '<section class="karte">'
+            + '  <h3 class="karte-titel">WhatsApp-Gruppe</h3>'
+            + '  <label class="feld-label" for="ticker-chatid">Gruppen-ID</label>'
+            + '  <input type="text" id="ticker-chatid" value="' + esc(entwurf.chatId || '') + '" placeholder="4915112345678-1234567890@g.us">'
+            + '  <label class="feld-label" for="ticker-gruppe">Oder aus der Liste wählen</label>'
+            + '  <select id="ticker-gruppe"><option value="">Gruppe wählen</option></select>'
+            + '  <button type="button" id="ticker-gruppen-laden" class="btn btn-block ticker-laden-knopf">Gruppen laden</button>'
+            + '  <p class="feld-hinweis" id="ticker-gruppen-hinweis"></p>'
+            + '</section>'
+
+            + '<section class="karte">'
+            + '  <h3 class="karte-titel">Was wird getickert?</h3>'
             + '  <div class="ticker-schalter-liste">' + schalter + '</div>'
-            + '</div>'
+            + '</section>'
 
-            + '<div class="ticker-block">'
-            + '  <h3>KI-Analyse zum Spielende</h3>'
-            + (window.Ticker.kiVorhanden
-                ? '  <label class="ticker-schalter">'
-                + '    <input type="checkbox" id="ticker-ki"' + (entwurf.kiAnalyse !== false ? ' checked' : '') + '>'
-                + '    <span>Nach dem Schlusspfiff eine kurze Analyse posten</span>'
-                + '  </label>'
-                + '  <label class="ticker-feld">Hinweis an die KI (optional)'
-                + '    <input type="text" id="ticker-kihinweis" value="' + esc(entwurf.kiHinweis || '') + '"'
-                + '      placeholder="z. B. Lobe Julian sarkastisch bis in den Himmel.">'
-                + '  </label>'
-                + '  <p class="ticker-hinweis">Kommt als eigene Nachricht, ein paar Sekunden nach der '
-                + '  Zusammenfassung. Antwortet das Modell nicht, bleibt es einfach aus — die Zahlen sind '
-                + '  ohnehin schon in der Gruppe.</p>'
-                : '  <p class="ticker-hinweis">Nicht eingerichtet. Dafür muss <code>GEMINI_API_KEY</code> '
-                + '  in der <code>.env</code> des Servers stehen.</p>')
-            + '</div>'
-
-            + '<div class="ticker-block">'
-            + '  <h3>Standardtexte</h3>'
-            + '  <p class="ticker-hinweis">Platzhalter: <code>{nr} {name} {vorname} {kurzname} {assist} {stand} {zeit} '
+            + '<details class="karte ticker-erweitert" id="ticker-erweitert">'
+            + '  <summary>Erweitert</summary>'
+            + '  <h4 class="ticker-unter">KI-Analyse zum Spielende</h4>'
+            + ki
+            + '  <h4 class="ticker-unter">Standardtexte</h4>'
+            + '  <p class="feld-hinweis">Platzhalter: <code>{nr} {name} {vorname} {kurzname} {assist} {stand} {zeit} '
             + '  {halbzeit} {sub} {gegner} {anzahl} {torwart}</code>. WhatsApp-Auszeichnung wie <code>*fett*</code> '
-            + '  funktioniert. Für einzelne Spieler gibt es eigene Sprüche in der Spielerverwaltung.</p>'
+            + '  geht auch. Einen eigenen Spruch für einen einzelnen Spieler stellst du im Kader beim Spieler ein.</p>'
             + vorlagen
-            + '</div>';
+            + '</details>';
 
         verdrahte();
-        alleVorschauen();
+        // Die Vorschauen fragen den Server je Ereignis; erst beim Aufklappen,
+        // damit das Oeffnen schnell bleibt.
+        const erweitert = el('ticker-erweitert');
+        erweitert.addEventListener('toggle', function () { if (erweitert.open) alleVorschauen(); });
     }
 
     function verdrahte() {
@@ -183,7 +206,7 @@
 
     async function ladeGruppen() {
         const hinweis = el('ticker-gruppen-hinweis');
-        hinweis.textContent = 'Frage das Gateway…';
+        hinweis.textContent = 'Frage das Gateway …';
         const d = await window.Ticker.gruppen(true);
         const auswahl = el('ticker-gruppe');
 
@@ -196,7 +219,7 @@
             return;
         }
 
-        auswahl.innerHTML = '<option value="">— Gruppe wählen —</option>'
+        auswahl.innerHTML = '<option value="">Gruppe wählen</option>'
             + d.chats.map(function (c) {
                 const gewaehlt = c.id === entwurf.chatId ? ' selected' : '';
                 return '<option value="' + esc(c.id) + '"' + gewaehlt + '>' + esc(c.name || c.id) + '</option>';
@@ -260,9 +283,11 @@
     // ---------------------------------------------------------------
 
     async function speichere() {
+        if (!entwurf) return;
         const knopf = el('ticker-speichern');
         const meldung = el('ticker-meldung');
         knopf.disabled = true;
+        meldung.hidden = true;
         meldung.textContent = '';
 
         // Texte, die dem Standard entsprechen, gar nicht erst ablegen -
@@ -285,13 +310,12 @@
                 kiHinweis: entwurf.kiHinweis
             });
             window.Ticker.zeichneZustand();
-            meldung.className = 'ticker-meldung ticker-ok';
-            meldung.textContent = 'Gespeichert.';
             if (window.Toast) window.Toast('Ticker-Einstellungen gespeichert.', { type: 'success' });
-            setTimeout(schliesse, 400);
+            schliesse();
         } catch (e) {
-            meldung.className = 'ticker-meldung ticker-fehler';
-            meldung.textContent = e.message;
+            meldung.textContent = 'Nicht gespeichert: ' + e.message;
+            meldung.hidden = false;
+            meldung.scrollIntoView({ block: 'nearest' });
         } finally {
             knopf.disabled = false;
         }
@@ -334,7 +358,7 @@
         }).join('');
 
         behaelter.innerHTML = '<div class="ticker-spielerregeln">'
-            + '<p class="ticker-hinweis">Eigener Spruch für diesen Spieler. Leer lassen = Standardtext.</p>'
+            + '<p class="feld-hinweis">Eigener Spruch für diesen Spieler. Leer lassen = Standardtext.</p>'
             + zeilen
             + '<div class="ticker-spieler-vorschau" id="ticker-sp-vorschau"></div>'
             + '<button class="add-btn" id="ticker-sp-speichern">Sprüche speichern</button>'
