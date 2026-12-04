@@ -170,7 +170,9 @@ function erfasseNachtrag(player, actionType, actionLabel, category, spielzeit, h
         typ: actionType,
         label: actionLabel,
         category: category || "Unbekannt",
-        halbzeit: spielzeit > halbzeitSekunden ? 2 : 1,
+        // Ab genau der Halbzeitlaenge zaehlt die 2. Halbzeit - so steht es
+        // auch im Nachtrag-Blatt ("Die 2. Halbzeit beginnt bei 30:00").
+        halbzeit: spielzeit >= halbzeitSekunden ? 2 : 1,
         spielzeit: spielzeit,
         timestamp: id,
         nachgetragen: true

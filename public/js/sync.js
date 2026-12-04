@@ -553,7 +553,10 @@
 
     // Warnen, wenn beim Schliessen noch etwas nicht beim Server ist.
     // Lokal ist alles sicher, aber der Nutzer soll es wissen.
+    // Ausnahme: beim Abmelden hat die App schon selbst nachgefragt
+    // (app.js setzt window.__htAbmeldung); sonst kaeme die Frage doppelt.
     window.addEventListener('beforeunload', function (e) {
+        if (window.__htAbmeldung) return;
         if (state.rev > lastPushedRev) {
             e.preventDefault();
             e.returnValue = '';

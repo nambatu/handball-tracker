@@ -244,18 +244,29 @@ window.loginUser = async function() {
 // alle logoutUser() rufen. Ohne Sperre erschiene die Rueckfrage mehrfach.
 let abmeldungLaeuft = false;
 
-window.logoutUser = function() {
+
+window.logoutUser = async function() {
     if (abmeldungLaeuft) return;
     // Nicht ausloggen, solange noch ungesicherte Aktionen offen sind -
     // sonst waere das Spiel nach dem Reload nur noch lokal vorhanden.
+    // Rueckfrage als App-Blatt statt confirm(); die Sperre gilt schon
+    // waehrend der Frage, sonst stapeln parallele 401-Antworten Blaetter.
     if (window.Sync && window.Sync.isPending()) {
-        const weiter = confirm(
-            'Es sind noch nicht alle Aktionen zum Server uebertragen.\n' +
-            'Trotzdem ausloggen? Die lokalen Daten bleiben auf diesem Geraet erhalten.'
-        );
-        if (!weiter) return;
+        abmeldungLaeuft = true;
+        const weiter = window.UI && window.UI.bestaetigen
+            ? await window.UI.bestaetigen({
+                titel: 'Noch nicht alles gesichert',
+                text: 'Einige Aktionen sind noch nicht beim Server. Trotzdem abmelden? '
+                    + 'Sie bleiben auf diesem Gerät gespeichert und werden nach der nächsten Anmeldung übertragen.',
+                okText: 'Trotzdem abmelden',
+                gefahr: true
+            })
+            : false;
+        if (!weiter) { abmeldungLaeuft = false; return; }
     }
     abmeldungLaeuft = true;
+    // Die Browser-Frage "Seite verlassen?" aus sync.js ist damit beantwortet.
+    window.__htAbmeldung = true;
     // Auch das Abmelden darf nie am Netz haengen: Api.logout() raeumt nur
     // lokal auf. Danach neu laden, damit alles vom Anmeldeformular aus startet.
     Promise.resolve(window.Api.logout()).catch(function () {}).then(function () {

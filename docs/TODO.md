@@ -63,10 +63,15 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
       Layouttest Zustand f4 (alle zehn Groessen, mit Attrappe fuer den Server).
       Der Eigene-Spruch-je-Spieler bleibt im Spieler-Blatt (Kader). Nicht
       getestet: echter Ticker-Server (kommt mit 4.x). (M)
-- [ ] 1.7 Letzte `confirm/prompt/alert` entfernen (`app.js` Abmelden mit
+- [x] 04.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 1.7 Letzte `confirm/prompt/alert` entfernen (`app.js` Abmelden mit
       ungesicherten Daten, Rest in `ui.js`/`stats.js`). (S)
 
 ## 2. Spiel und Feld
+
+Nachbesserungen vom 04.12.2026 (bei der Pruefung von 1.6 und 2.0):
+Nachtrag bei genau Halbzeitlaenge zaehlt zur 2. Halbzeit; der alte Ticker
+auf dem Pi tickert nachgetragene Aktionen nicht; Abmelden mit ungesicherten
+Daten fragt im App-Blatt statt mit Browser-Dialogen.
 
 - [x] 03.12.2026 (Branch claude/dazzling-heisenberg-kkm4wq) 2.0 Aktionen
       nachtragen: im Verlauf Knopf "Nachtragen" -> Spielzeit (mm:ss), Spieler,

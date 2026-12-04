@@ -502,7 +502,6 @@ function exportAsCSV() {
     const aktionen = window.Store.loadActions();
     if (aktionen.length === 0) {
         if (window.Toast) window.Toast('Keine Daten zum Exportieren.', { type: 'warn' });
-        else alert('Keine Daten zum Exportieren.');
         return;
     }
     const csv = buildCsv(window.Store.getSPIELER(), aktionen);
@@ -658,7 +657,6 @@ async function downloadArchive(filename) {
         downloadCsv(csv, filename.replace('.json', '.csv'));
     } catch (e) {
         if (window.Toast) window.Toast('Archiv konnte nicht geladen werden.', { type: 'error' });
-        else alert('Fehler beim Herunterladen des Archivs.');
     }
 }
 
