@@ -123,7 +123,7 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 
 ## Nur Julian
 
-- [ ] (Julian) Spieldaten vom Pi uebernehmen: `scripts/supabase_import.md`.
+- [x] 04.12.2026 (Julian) Spieldaten vom Pi uebernommen: `scripts/supabase_import.md`.
 - [ ] (Julian) CNAME `tracker.langschwerts.de` → `nambatu.github.io` beim
       Domain-Admin anfragen; danach Datei `public/CNAME`.
 - [ ] (Julian) Ein echtes Spiel mit der neuen App tracken, danach ngrok und
