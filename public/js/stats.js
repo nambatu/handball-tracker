@@ -444,7 +444,7 @@ function buildCsv(spieler, aktionen) {
 
     // --- 3. Detailmatrix (bisher nur im Statistik-Fenster sichtbar) ---
     csv += "\n" + csvHeading("ALLE AKTIONEN IM DETAIL");
-    csv += csvRow(['Nr.', 'Name', 'Spielzeit'].concat(data.allActionTypes.map(x => x.replace(/_/g, ' '))));
+    csv += csvRow(['Nr.', 'Name', 'Spielzeit'].concat(data.allActionTypes.map(x => window.Store.aktionsName(x))));
     Object.values(data.spieler).forEach(p => {
         csv += csvRow([p.nummer, p.name, fmtTime(p.playtimeSeconds)]
             .concat(data.allActionTypes.map(typ => p.aktionen[typ] || 0)));

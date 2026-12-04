@@ -937,6 +937,14 @@ async function laufViewport(browser, base, vp) {
             if (sk.titel !== 'Statistik') melde(e, 9, 'f2-statistik', 'Titel "' + sk.titel + '"');
             if (sk.aktion.length !== 1 || sk.aktion[0] !== 'CSV') melde(e, 9, 'f2-statistik', 'Aktion "' + sk.aktion.join(',') + '" statt genau "CSV"');
             if (sk.karten < 3) melde(e, 9, 'f2-statistik', 'Nur ' + sk.karten + ' Karten');
+            // 7 (Idee): lesbare Namen statt technischer Typen in "Alle Aktionen im Detail"
+            ['Wurf mit Tor', 'Wurf ohne Tor', 'Ballverlust (Fehlpass)', 'Parade'].forEach(function (n) {
+                if (sk.text.indexOf(n) < 0) melde(e, 9, 'f2-statistik', 'Lesbarer Name "' + n + '" fehlt im Detail');
+            });
+            if (/WurfTor|WurfOhneTor|Ballverlust Fehlpass|_/.test(sk.text)) melde(e, 9, 'f2-statistik', 'Technischer Name in der Statistik: ' + (sk.text.match(/WurfTor|WurfOhneTor|Ballverlust Fehlpass|\S*_\S*/) || [''])[0]);
+            const csv = await page.evaluate(function () { return window.Stats.buildCsv(window.Store.getSPIELER(), window.Store.loadActions()); });
+            if (/WurfTor|WurfOhneTor|Ballverlust_|\p{Extended_Pictographic}/u.test(csv)) melde(e, 9, 'f2-statistik', 'Technischer Name oder Emoji in der CSV');
+            if (csv.indexOf('Ballverlust,Fehlpass') < 0 && csv.indexOf('"Ballverlust","Fehlpass"') < 0) melde(e, 9, 'f2-statistik', 'CSV-Verlauf ohne "Ballverlust"/"Fehlpass"-Spalten');
             if (sk.tabellen) melde(e, 9, 'f2-statistik', sk.tabellen + ' Tabelle(n) in der Statistik');
             if (sk.emoji) melde(e, 9, 'f2-statistik', 'Emoji im Text');
             if (sk.inlineStil) melde(e, 9, 'f2-statistik', sk.inlineStil + ' Inline-Stile');

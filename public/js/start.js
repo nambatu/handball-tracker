@@ -98,7 +98,10 @@
 
     function zeigeName(name) {
         const n = el('start-user');
-        if (n) n.textContent = name || '';
+        if (n) {
+            n.textContent = name || '';
+            n.title = name || '';   // lange Namen werden am Handy gekuerzt, der Titel zeigt sie ganz
+        }
     }
 
     // ---------------------------------------------------------------

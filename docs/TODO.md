@@ -81,16 +81,32 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
       weggelassen: Assist (nachtraeglich ueber Antippen im Verlauf setzbar) und
       Wirkung von Zeitstrafe/Karte auf die Sperre am Feld (nur Statistik).
       Torwart beim Nachtrag = der aktuell im Tor stehende. (M)
-- [ ] 2.1 Auszeiten mit ins Archiv und in den Spielbericht (heute mit dem
-      Spiel geloescht). (S)
-- [ ] 2.2 Aufraeumen: `UI.vergissUhrWahl` und der veraltete Aufruf in
-      `start.js`; Kommentare zum alten "ohne Uhr"-Ablauf. (S)
-- [ ] 2.3 Rueckmeldung beim Erfassen: kurze Vibration (`navigator.vibrate`,
-      abschaltbar) und kurzes Aufleuchten des Spielers. (S)
-- [ ] 2.4 Torwart-Wechsel waehrend des Spiels in einem Tipp (heute nur per
-      Ziehen); Hinweis, wenn kein Torwart auf dem Feld steht. (S)
-- [ ] 2.5 Offline-Start nach den Umbauten automatisch pruefen: Seite laden,
-      Netz aus, neu laden, Spiel muss erscheinen (Playwright, im Layouttest). (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 2.1 Auszeiten mit
+      ins Archiv und in den Spielbericht: `endGame` schickt `auszeiten` mit,
+      `api.js` legt sie im Archiv ab; Bericht hat den Abschnitt "Auszeiten"
+      (Zeit, Mannschaft, Halbzeit) und Striche im Spielstandverlauf. Alte
+      Archive ohne das Feld bleiben lesbar. Der alte Pi-Server (`server.js`)
+      speichert das Feld nicht. (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 2.2 Aufraeumen:
+      `UI.vergissUhrWahl` samt Aufrufen in `start.js`/`timer.js` entfernt (der
+      Spielwechsel raeumt ueber `verlasseSpiel` auf), veraltete Kommentare
+      zur Feedback-Logik angepasst. (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 2.3 Rueckmeldung
+      beim Erfassen: 30 ms Vibration und 400 ms Aufleuchten des Spielerkreises
+      (bei reduzierter Bewegung ohne Animation); Schalter "Vibration beim
+      Erfassen" auf der Startseite (`ht_vibration`, Standard an). (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 2.4 Torwartwechsel
+      in einem Tipp: Bank-Torwart bekommt im Aktions-Sheet "Ins Tor stellen"
+      (Tausch, Gesperrte kommen nicht hinein); "Torwart fehlt" ist antippbar und
+      oeffnet die Auswahl (Torhueter zuerst, dann die Bank). Ziehen und Tippen
+      nutzen dieselbe Regel `Store.stelleInsTor`. Im Pause-Zustand gibt es das
+      Sheet nicht (Spieler lassen sich dort nicht waehlen); dort bleibt Ziehen. (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 2.5 Offline-Start
+      automatisch geprueft (`offlineTest` in `test/layout/feld.layout.js`, mit
+      Service Worker): Tor erfassen, Netz aus, zweimal neu laden -> Spiel mit
+      Tor da, danach online ein zweites Tor beim Server. Mit laufender Uhr
+      fragt der Browser beim Neuladen nach (ungesicherter Stand, die Uhr
+      schreibt jede Sekunde); der Test haelt die Uhr an. (S)
 
 ## 3. Betrieb und Sicherheit
 
@@ -109,8 +125,9 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
       Service Workers und Layouttest bei jedem Push nach main, alles mit
       Wegwerfkonten, keine Secrets noetig (`scripts/testkonto.mjs`). Die Action
       selbst ist noch nie auf GitHub gelaufen. (M)
-- [ ] 3.4 Supabase-Hinweise (Advisors) pruefen und abarbeiten, Ergebnis als
-      Migration. (S)
+- [x] 04.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.4 Supabase-Hinweise
+      abgearbeitet (Migration 0006). Offen: "Leaked password protection" im
+      Dashboard einschalten (Julian, evtl. nur im bezahlten Plan).
 - [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.6 `test/layout/sw-update.layout.js`: v1 laden, v2 ausliefern, EIN
       Neuladen zeigt v2-CSS und v2-JS, danach offline noch v2. Faellt mit dem
       alten `ignoreSearch`-Verhalten durch (geprueft). (S)
@@ -120,11 +137,33 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 
 ## 4. Ticker auf Supabase (HANDOVER.md Schritte 4 und 5)
 
-- [ ] 4.1 Plan in Teilaufgaben: Edge Function mit `lib/ticker.js`, Tabellen
-      `ticker_config`, `ticker_merk`, `ticker_outbox` mit fortlaufender `seq`,
-      Ticker-Einstellungen in der App, Spielablauf-Marken (Anpfiff, Halbzeit,
-      Abpfiff, Auszeit) als Ticker-Ereignisse. Nur planen, als Liste hier
-      eintragen. (S)
+- [x] 04.12.2026 4.1 Plan in Teilaufgaben (Ergebnis unten, 4.1a-4.1g).
+- [ ] 4.1a Migration: Tabellen `ticker_config` (je Benutzer, JSON wie
+      ticker.json), `ticker_merk` (je Benutzer: gesehene Aktions-/Marken-ids),
+      `ticker_outbox` (id, `seq bigint` aus einer SEQUENCE die nie zurueck-
+      springt, chat_id, text, erstellt_am, quittiert_am). RLS: Benutzer lesen
+      und schreiben nur ihre config; merk und outbox nur ueber Funktionen.
+      Startwert der Sequenz ueber dem letzten seq des Pi waehlen. (S)
+- [ ] 4.1b Edge Function `ticker`: nimmt nach jedem erfolgreichen push_state
+      den Stand (Aufruf aus api.js, Fehler darf den Push nie scheitern lassen),
+      laedt config + merk, ruft die Regeln aus `lib/ticker.js`/`tickerlauf.js`
+      (als ES-Modul-Kopie unter supabase/functions/_shared, fs-Zugriffe durch
+      Datenbank ersetzt), schreibt neue Eintraege in die Outbox. Regeln wie
+      heute: max. 120 s alt, nachgetragene Aktionen nie, Marken-id mit spielId,
+      Undo nimmt Wartendes zurueck. (M)
+- [ ] 4.1c Tests fuer 4.1b mit den bestehenden Faellen aus lib/ (Deno-Tests
+      oder Node gegen die geteilte Datei). (M)
+- [ ] 4.1d Ticker-Einstellungen in der App auf Supabase: GET/PUT config und
+      Vorschau (Vorschau laeuft im Browser mit derselben Regeldatei). (S)
+- [ ] 4.1e Spielablauf-Marken als Ticker-Ereignisse: Anpfiff, Halbzeit,
+      Anpfiff 2. Halbzeit, Abpfiff, Auszeit (mit Mannschaft) - neue Ereignisse
+      und Standardtexte in lib/ticker.js, abschaltbar. (S)
+- [ ] 4.1f Abholung fuer das Gateway: Edge Function `outbox` mit dem alten
+      Vertrag (`since`, `wait` bis 25 s, `ack`), Token als Secret
+      `TICKER_TOKEN`; Eintraege aelter als 5 min verfallen. (M)
+      (Julian: Secret eintragen)
+- [ ] 4.1g KI-Analyse zum Abpfiff in der Edge Function (`GEMINI_API_KEY` als
+      Secret), als zweite Nachricht. (S) (Julian: Secret eintragen)
 - [ ] 4.2 Gateway (`nambatu/wa-gateway`) auf die neue Quelle umstellen,
       gespeicherte Position zuruecksetzen, Testnachricht in eine Testgruppe.
       (L) (Julian: Pi, Testgruppe)
@@ -141,10 +180,8 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 
 ## Ideen (ungeprueft, erst nach Ruecksprache mit Julian nach oben)
 
-- (aus 1.6) Beim Zurueck aus dem Ticker gehen ungespeicherte Aenderungen still
-  verloren; ggf. Rueckfrage ueber `UI.bestaetigen`. Die Ereignis-Namen aus
-  `lib/ticker.js` (z. B. "Gegentor") sind schon lesbar, die Attrappe im Test
-  nicht.
+- (aus 1.6) Die Ereignis-Namen aus `lib/ticker.js` (z. B. "Gegentor") sind
+  schon lesbar, die Attrappe im Test nicht.
 
 - (aus 1.2) Der Test legt Mannschaften "Tagesbau-Probe ..." an und loescht sie
   wieder; bleibt ein Lauf mittendrin haengen, bleiben sie im Testkonto stehen.
@@ -152,9 +189,6 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 - (aus 1.2) Eigener Ticker-Spruch je Spieler steckt jetzt im Spieler-Blatt;
   bei 1.6 pruefen, ob er besser zu den Ticker-Einstellungen gehoert.
 
-- (aus 1.1) Emojis stecken auch in den gespeicherten Aktions-Bezeichnungen
-  (`store.js`, Feld `label`) und damit in Statistik/Bericht/Auswahl; bei
-  1.4/1.5 mit `UI.ohneEmoji`-Logik oder `anzeige` bereinigen.
 - (aus 1.3c) Layouttest und Vertragstests nicht gleichzeitig starten: parallel schlugen Vertragstests fehl, einzeln alle gruen.
 - Spielbericht als Bild/PDF direkt per Teilen-Knopf (`navigator.share`) in
   WhatsApp schicken.
@@ -165,10 +199,6 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 - Saison-Statistik ueber alle archivierten Spiele je Spieler.
 - App-Symbol und Startbildschirm an die neuen Farben anpassen.
 - handball.net-Scraper ueber das Gateway (HANDOVER.md offene Entscheidung 4).
-
-- (aus 1.4) "Alle Aktionen im Detail" zeigt noch technische Namen ("WurfTor
-  Aussen", "Ballverlust Fehlpass"); mit lesbaren Namen aus `Store` ersetzen
-  (zusammen mit 1.5/Emoji-Bereinigung der `label`).
 
 ## Erledigt
 
