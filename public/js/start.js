@@ -438,8 +438,6 @@
             const r = window.Store.ladeMannschaft(mannschaft.players);
             if (!r.ok) { zeigeFehler('Die Mannschaft lässt sich nicht laden: Im Spiel sind schon Aktionen erfasst.'); return; }
         }
-        // Neues Spiel: die Wahl "ohne Uhr eintragen" vom letzten gilt nicht mehr
-        if (window.UI) window.UI.vergissUhrWahl();
         window.Store.beginneSpiel({
             spielName: el('start-spielname').value,
             teamHeim: el('start-team-heim').value,
@@ -528,6 +526,13 @@
             });
             el('start-kader').addEventListener('change', mannschaftGewaehlt);
             el('start-ticker').addEventListener('change', tickerUmschalten);
+            // Vibration beim Erfassen: nur ein Wunsch dieses Geraets, darum localStorage
+            let vib = true;
+            try { vib = localStorage.getItem('ht_vibration') !== '0'; } catch (e) { /* Standard: an */ }
+            el('start-vibration').checked = vib;
+            el('start-vibration').addEventListener('change', function () {
+                try { localStorage.setItem('ht_vibration', this.checked ? '1' : '0'); } catch (e) { /* ohne Speicher gilt der Standard */ }
+            });
         }
         if (el('passwort-sheet')) {
             el('passwort-sheet').addEventListener('click', function (e) {

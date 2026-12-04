@@ -26,6 +26,7 @@
     function el(id) { return document.getElementById(id); }
 
     let entwurf = null;      // Arbeitskopie, erst beim Speichern uebernommen
+    let urzustand = null;    // Abbild des Entwurfs beim Laden, zum Erkennen von Aenderungen
     let vorschauUhr = null;
 
     // ---------------------------------------------------------------
@@ -42,8 +43,10 @@
             id: ID,
             titel: 'Ticker',
             aktion: { text: 'Speichern', onClick: speichere },
+            vorZu: zurueckPruefen,
             onZu: function () {
                 entwurf = null;
+                urzustand = null;
                 document.dispatchEvent(new Event('ticker-zu'));
             }
         });
@@ -66,6 +69,7 @@
             return;
         }
         entwurf = JSON.parse(JSON.stringify(k));
+        urzustand = abbild();
         if (speicherKnopf) speicherKnopf.disabled = false;
         zeichne();
     }
@@ -73,6 +77,34 @@
     function schliesse() {
         window.UI.Vollbild.schliesse(ID);
         entwurf = null;
+        urzustand = null;
+    }
+
+    // Vergleichbares Abbild des Entwurfs. Texte, die dem Standard gleichen, zaehlen
+    // nicht (wie beim Speichern): ein Tippen ohne echte Aenderung ist keine.
+    function abbild() {
+        if (!entwurf) return null;
+        const standard = window.Ticker.standardvorlagen;
+        const vorlagen = {};
+        Object.keys(entwurf.vorlagen || {}).sort().forEach(function (k) {
+            const v = entwurf.vorlagen[k];
+            if (v !== undefined && v !== null && v !== standard[k]) vorlagen[k] = v;
+        });
+        return JSON.stringify({
+            aktiv: !!entwurf.aktiv, chatId: entwurf.chatId || null,
+            ereignisse: entwurf.ereignisse, vorlagen: vorlagen, regeln: entwurf.regeln,
+            kiAnalyse: entwurf.kiAnalyse, kiHinweis: entwurf.kiHinweis || ''
+        });
+    }
+
+    /** "Zurueck" mit ungespeicherten Aenderungen: im App-Blatt nachfragen, kein Browser-Dialog. */
+    function zurueckPruefen() {
+        if (!entwurf || urzustand === null || abbild() === urzustand) return true;
+        return window.UI.bestaetigen({
+            titel: 'Änderungen verwerfen?',
+            text: 'Die Ticker-Einstellungen sind noch nicht gespeichert.',
+            okText: 'Verwerfen', gefahr: true
+        });
     }
 
     // ---------------------------------------------------------------

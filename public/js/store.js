@@ -61,6 +61,39 @@ const UNTERAKTIONEN = {
     ]
 };
 
+/** Gespeicherte Bezeichnungen tragen ein Emoji (der Ticker braucht es); angezeigt wird nur der Text. */
+function ohneEmoji(text) {
+    return String(text || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '').trim();
+}
+
+/**
+ * Lesbarer deutscher Name einer gespeicherten Aktion - fuer Verlauf, Statistik,
+ * Bericht, CSV und Hinweise. Aus `typ` (z. B. "WurfTor_Aussen") wird
+ * "Wurf mit Tor (Außen)", ohne Emoji und ohne Unterstrich.
+ *
+ * Nur zum ANZEIGEN: `typ` und `label` bleiben, wie sie gespeichert wurden - der
+ * Ticker (lib/ticker.js) vergleicht damit. Unbekannte Typen (alte Daten) fallen
+ * auf das gespeicherte `label` ohne Emoji zurueck, zuletzt auf den Typ selbst.
+ * @param {string} typ gespeicherter Typ
+ * @param {string} [label] gespeicherte Bezeichnung (Rueckfall)
+ */
+function aktionsName(typ, label) {
+    const t = String(typ || '');
+    const teile = t.split('_');
+    const haupt = HAUPTAKTIONEN.find(function (h) { return h.typ === teile[0]; });
+    if (haupt) {
+        let name = haupt.anzeige || ohneEmoji(haupt.label);
+        if (teile.length > 1) {
+            const rest = teile.slice(1).join('_');
+            const liste = UNTERAKTIONEN[haupt.category] || [];
+            const u = liste.find(function (x) { return x.typ === rest; });
+            name += ' (' + (u ? (u.anzeige || ohneEmoji(u.label)) : rest.replace(/_/g, ' ')) + ')';
+        }
+        return name;
+    }
+    return ohneEmoji(label) || t.replace(/_/g, ' ');
+}
+
 // Immer live aus dem Sync-State lesen, damit In-Place-Mutationen
 // (z.B. Sortieren in ui.js) nicht auf einer veralteten Kopie landen.
 function state() {
@@ -514,6 +547,8 @@ function platziereSpieler(playerId, platz, jetzt) {
     if (!p) return { ok: false, grund: 'Spieler nicht gefunden.' };
     const feld = berechneFeld(jetzt);
     if (istGesperrt(p, jetzt)) return { ok: false, grund: sperreText(p, jetzt) + '.' };
+    // Das Tor hat eigene Regeln (Torwartwechsel): ein Weg fuer Ziehen und Tippen
+    if (platz === 'TW') return stelleInsTor(playerId, jetzt);
 
     const blocker = feld.blockiert[platz];
     if (blocker) {
@@ -531,6 +566,67 @@ function platziereSpieler(playerId, platz, jetzt) {
     p.position = platz;
     savePlayers();
     return { ok: true };
+}
+
+/**
+ * Torwartwechsel: der Spieler geht ins Tor, der bisherige Torwart tauscht mit
+ * ihm (kam er vom Feld, nimmt der alte Torwart dessen Platz, sonst die Bank).
+ * Gesperrte (Zeitstrafe, Rot) kommen nicht hinein.
+ *
+ * Die Aufraeumarbeit ist mit Absicht hier und nicht in der Oberflaeche:
+ *  - weitere Spieler mit Position "TW" gehen auf die Bank. berechneFeld nimmt
+ *    pro Platz den ERSTEN passenden - ein zweiter Torwart weiter vorn im
+ *    Kader stuende sonst im Tor statt des Eingewechselten.
+ *  - `warTorwart` bleibt am alten Torwart, damit er in der Auswahl und in der
+ *    Markierung "Torwart fehlt" weiter als Torwart gilt.
+ *  - `aktiverTorwartId` zeigt auf den Neuen, sonst bekaeme der alte Torwart
+ *    auf der Bank weiter die Gegentore zugeschrieben.
+ * @returns {{ ok: boolean, grund?: string, unveraendert?: boolean }}
+ */
+function stelleInsTor(playerId, jetzt) {
+    const p = state().spieler.find(x => String(x.id) === String(playerId));
+    if (!p || istGast(p)) return { ok: false, grund: 'Spieler nicht gefunden.' };
+    if (istGesperrt(p, jetzt)) return { ok: false, grund: sperreText(p, jetzt) + '.' };
+    const feld = berechneFeld(jetzt);
+    const alter = feld.belegt.TW || null;
+    if (alter && alter.id === p.id) return { ok: true, unveraendert: true };
+    const altPlatz = platzVon(feld, p);
+
+    state().spieler.forEach(function (q) {
+        if (q.id !== p.id && !istGast(q) && normalisiertePosition(q) === 'TW') {
+            q.position = 'Bank';
+            q.warTorwart = true;
+        }
+    });
+    p.position = 'TW';
+    p.warTorwart = true;
+    if (alter) {
+        alter.warTorwart = true;
+        alter.position = altPlatz || 'Bank';
+    }
+    state().aktiverTorwartId = p.id;
+    savePlayers();
+    return { ok: true };
+}
+
+/**
+ * Wer kann ins Tor? Die Bank ohne Gesperrte, Torhueter zuerst (auch
+ * Torhueter, die vorher schon im Tor standen), dann nach Nummer.
+ */
+function torwartKandidaten(jetzt) {
+    const feld = berechneFeld(jetzt);
+    const istTw = function (q) { return isGoalkeeper(q) || !!q.warTorwart; };
+    return feld.bank.filter(function (q) { return !istGesperrt(q, jetzt); })
+        .sort(function (a, b) {
+            return (istTw(b) ? 1 : 0) - (istTw(a) ? 1 : 0) || Number(a.nummer) - Number(b.nummer);
+        });
+}
+
+/** Steht der Spieler auf der Bank und gilt als Torwart (Position TW oder stand schon im Tor)? */
+function istBankTorwart(p, jetzt) {
+    if (!p || istGast(p) || !(isGoalkeeper(p) || p.warTorwart)) return false;
+    const feld = berechneFeld(jetzt);
+    return !platzVon(feld, p);
 }
 
 function removePlayerFromStore(playerId) {
@@ -780,6 +876,8 @@ function tickPlaytime(deltaSeconds, gameTimeSeconds) {
 window.Store = {
     HAUPTAKTIONEN,
     UNTERAKTIONEN,
+    aktionsName,
+    ohneEmoji,
     WURFPOSITIONEN,
     getSPIELER: () => state().spieler,
     getTeamNames,
@@ -793,6 +891,9 @@ window.Store = {
     getActiveGoalkeeper,
     getActiveGoalkeeperId,
     setActiveGoalkeeper,
+    stelleInsTor,
+    torwartKandidaten,
+    istBankTorwart,
     loadInitialState,
     loadPlayers,
     savePlayers,

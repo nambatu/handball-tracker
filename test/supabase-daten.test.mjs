@@ -7,7 +7,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    SKIP, URL_BASIS, KEY, anmeldenA, anmeldenB, api, getState, pushState, standLeeren, leerung, LAUF
+    SKIP, WEGWERF, URL_BASIS, KEY, anmeldenA, anmeldenB, api, getState, pushState, standLeeren, leerung, LAUF
 } from './helfer.mjs';
 
 // 1x1 PNG (transparent)
@@ -219,7 +219,11 @@ describe('Gesperrte Funktionen und Registrierung', { skip: SKIP, concurrency: fa
         }
     });
 
-    it('Registrierung prueft den Benutzernamen (400) und legt dabei kein Konto an', async () => {
+    // Im Wegwerfmodus haben wir die Registrierung schon zweimal benutzt (Konten A und B).
+    // Die Funktion erlaubt nur 5 Aufrufe je Stunde und Adresse; ein dritter Aufruf hier
+    // wuerde das Limit fuer wiederholte Laeufe unnoetig verkleinern. Mit festen Testkonten
+    // (HT_TEST_*) laeuft der Test weiterhin.
+    it('Registrierung prueft den Benutzernamen (400) und legt dabei kein Konto an', { skip: WEGWERF ? 'Wegwerfmodus: Registrierungslimit schonen' : false }, async () => {
         // Hoechstens EINE Anfrage hierher je Lauf: die Funktion erlaubt nur 5 je Stunde und Adresse.
         // Bewusst ein ungueltiger Name: die Registrierung ist offen, ein gueltiger wuerde ein Konto anlegen.
         const r = await fetch(URL_BASIS + '/functions/v1/register', {

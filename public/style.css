@@ -1930,3 +1930,15 @@ body.is-dragging-player .court-player-node { pointer-events: none; }
 /* Spielbericht: Auszeiten (Liste ohne Spielstand-Spalte) */
 .rep-auszeiten .rep-goals li { grid-template-columns: 42px 1fr; }
 .rep-auszeiten .rep-goal-who, .rep-auszeiten .rep-goal-det { grid-column: 2; }
+
+/* Rueckmeldung beim Erfassen: der Kreis des Spielers leuchtet kurz auf (400 ms) */
+.court-player-node.erfasst-puls .player-badge { animation: erfasst-puls 0.4s ease-out; }
+@keyframes erfasst-puls {
+    0%   { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.95); transform: scale(1); }
+    40%  { box-shadow: 0 0 0 8px rgba(59, 130, 246, 0.55); transform: scale(1.12); }
+    100% { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .court-player-node.erfasst-puls .player-badge { animation: none; } }
+
+/* Torwart fehlt: das Feld ist antippbar (Auswahl, wer ins Tor geht) */
+.court-drop-zone.is-fehlt { cursor: pointer; }

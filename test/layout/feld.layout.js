@@ -14,6 +14,8 @@
 // Umgebung: HT_TEST_USER_B / HT_TEST_PASS_B (Testkonto; NIE ins Repo schreiben)
 //           HT_LAYOUT_OUT   Ordner fuer die Screenshots (sonst ein Temp-Ordner)
 //           HT_ONLY         nur diese Groessen, z.B. "320x568,844x390"
+//           HT_SZENARIO     nur diese Durchlaeufe (Komma): ablauf, rueckmeldung, sperre, strafen, torwart, offline, ticker
+//                           (ohne Groessen-Laeufe; zum schnellen Pruefen waehrend der Arbeit)
 // Ende:     Exit-Code 1, sobald irgendeine Pruefung durchfaellt.
 //
 // Pruefungen (Spalten der Tabelle):
@@ -382,7 +384,7 @@ async function anmelden(page, base) {
 }
 
 // Kader sicherstellen, Aktionen leeren, ueber die Startseite ein frisches Spiel beginnen.
-async function spielBereitstellen(page) {
+async function spielBereitstellen(page, vorStart) {
     await page.evaluate(async function (arg) {
         const kader = arg.kader;
         const eigene = window.Store.getSPIELER().filter(function (p) { return !window.Store.istGast(p); });
@@ -393,15 +395,19 @@ async function spielBereitstellen(page) {
             eigene.forEach(function (p) { window.Store.removePlayerFromStore(p.id); });
             kader.forEach(function (k) { window.Store.addPlayerToStore(k[0], k[1], k[2]); });
         }
+        // Reste eines frueheren Torwartwechsels (warTorwart, gewaehlter Torwart) weg
+        window.Store.getSPIELER().forEach(function (p) { delete p.warTorwart; });
         await window.Sync.reset({
             spieler: window.Store.getSPIELER(), aktionen: [], spielId: 'g' + Date.now()
         });
+        window.Sync.getState().aktiverTorwartId = null;
         window.Start.zeige();
     }, { kader: KADER });
     await page.waitForSelector('#start-formular', { state: 'visible', timeout: 10000 });
     await page.fill('#start-spielname', 'Layouttest');
     await page.fill('#start-team-heim', TEAM_HEIM);
     await page.fill('#start-team-gast', TEAM_GAST);
+    if (vorStart) await vorStart();
     await page.tap('#start-los');
     await page.waitForSelector('.court-active-area', { state: 'visible', timeout: 10000 });
     await sleep(400);
@@ -640,7 +646,12 @@ async function laufViewport(browser, base, vp) {
 
     try {
         await anmelden(page, base);
-        await spielBereitstellen(page);
+        await spielBereitstellen(page, async function () {
+            // Startseite mit dem Schalter "Vibration beim Erfassen" (2.3): mitmessen
+            await messe(page, e, vp, 'start', { schrift: false });
+            await foto(page, vp, 'start');
+            if (!(await page.isVisible('#start-vibration + .schalter-spur'))) melde(e, 9, 'start', 'Schalter Vibration nicht sichtbar');
+        });
         const nullStand = await zahlen(page);
 
         // (a) ruhiges Feld - zugleich der Zustand "vor dem Spiel"
@@ -706,6 +717,45 @@ async function laufViewport(browser, base, vp) {
             melde(e, 9, 'd', 'Tore eintragen abgebrochen: ' + String(err.message).split('\n').slice(0, 7).join(' | '));
         }
         await messe(page, e, vp, 'd', {});
+
+        // (d2) Torwartwechsel (2.4): Sheet des Bank-Torwarts mit "Ins Tor stellen",
+        // und die Auswahl, die "Torwart fehlt" oeffnet. Der Stand bleibt unveraendert.
+        try {
+            const konst = await page.evaluate(function () {
+                const p = window.Store.getSPIELER().find(function (x) { return x.name.indexOf('Konstantin') === 0; });
+                window.UI.selectPlayer(p.id);
+                return p.id;
+            });
+            await page.waitForSelector('#court-action-sheet', { state: 'visible', timeout: 5000 });
+            await sleep(450);
+            const knopf = page.locator('#court-action-sheet .cas-ins-tor');
+            if ((await knopf.count()) !== 1 || (await knopf.innerText()).trim() !== 'Ins Tor stellen') melde(e, 9, 'd2-torwart', 'Knopf "Ins Tor stellen" fehlt im Sheet des Bank-Torwarts');
+            await messe(page, e, vp, 'd2-torwart-sheet', {});
+            await foto(page, vp, 'torwart-sheet');
+            await page.evaluate(function (id) { window.UI.selectPlayer(id); }, konst);
+            await sleep(300);
+            // Feldspieler und der Torwart im Tor haben den Knopf nicht
+            for (const wer of ['Lukas', 'Maximilian']) {
+                await page.evaluate(function (n) {
+                    const p = window.Store.getSPIELER().find(function (x) { return x.name.indexOf(n) === 0; });
+                    window.UI.selectPlayer(p.id);
+                }, wer);
+                await page.waitForSelector('#court-action-sheet', { state: 'visible', timeout: 5000 });
+                if ((await page.locator('#court-action-sheet .cas-ins-tor').count()) !== 0) melde(e, 9, 'd2-torwart', wer + ' hat "Ins Tor stellen"');
+                await page.evaluate(function () { window.UI.verlasseSpiel(); });
+                await sleep(250);
+            }
+            await page.evaluate(function () { window.UI.oeffneTorwartWahl(); });
+            await page.waitForSelector('.sheet:not([hidden]) .cas-tw-wahl', { state: 'visible', timeout: 5000 });
+            await sleep(300);
+            await messe(page, e, vp, 'd2-torwart-wahl', { feld: false });
+            await foto(page, vp, 'torwart-wahl');
+            await page.locator('.sheet:not([hidden]) .sheet-zu').last().tap({ timeout: 5000 });
+            await sleep(300);
+        } catch (err) {
+            melde(e, 9, 'd2-torwart', 'Torwartwechsel-Zustand: ' + String(err.message).split('\n')[0]);
+            await page.evaluate(function () { document.querySelectorAll('.sheet:not([id])').forEach(function (x) { x.remove(); }); if (window.UI && window.UI.verlasseSpiel) window.UI.verlasseSpiel(); });
+        }
 
         // (e) Kopfmenue
         try {
@@ -903,6 +953,10 @@ async function laufViewport(browser, base, vp) {
             await schliesseOverlay(page, e, 'statistik', 'f2-statistik');
 
             // (f3) Spielbericht (Vollbild): Kopfzeile mit Zurueck, Titel, genau eine Aktion
+            // Mit einer Auszeit, damit der Abschnitt "Auszeiten" mitgemessen wird.
+            await page.evaluate(function () {
+                window.Store.addMarke({ id: 'auszeit-layouttest', art: 'auszeit', team: 'gast', halbzeit: 2, spielzeit: 1900, timestamp: Date.now() });
+            });
             await overlayOeffnen(page, 'bericht');
             await page.waitForSelector('#report-view .rep-sheet', { state: 'visible', timeout: 5000 });
             await sleep(400);
@@ -933,10 +987,12 @@ async function laufViewport(browser, base, vp) {
             if (bk.bogenBreit > breite) melde(e, 1, 'f3-bericht', 'Bogen ' + bk.bogenBreit + ' px breiter als der Bildschirm');
             if (bk.kopfOben !== 0) melde(e, 9, 'f3-bericht', 'Kopfzeile nicht oben (' + bk.kopfOben + ')');
             if (bk.text.indexOf('Handball Tracker') < 0) melde(e, 9, 'f3-bericht', 'Bericht ohne Fusszeile');
+            if (bk.text.indexOf('Auszeiten') < 0 || bk.text.indexOf('2. Halbzeit') < 0) melde(e, 9, 'f3-bericht', 'Abschnitt Auszeiten fehlt');
             await page.evaluate(function () { const i = document.querySelector('#report-view .vollbild-inhalt'); i.scrollTop = i.scrollHeight; });
             await sleep(150);
             await foto(page, vp, 'bericht-unten');
             await schliesseOverlay(page, e, 'bericht', 'f3-bericht');
+            await page.evaluate(function () { window.Store.removeMarke('auszeit-layouttest'); });
         } catch (err) {
             melde(e, 9, 'f2-statistik', 'Statistik: ' + String(err.message).split('\n')[0]);
             await page.evaluate(function () { if (window.UI && window.UI.Vollbild) window.UI.Vollbild.schliesse('stats-view'); });
@@ -1015,6 +1071,43 @@ async function laufViewport(browser, base, vp) {
             if (tk.textareaSichtbar || tk.kiSichtbar) melde(e, 9, 'f4-ticker', 'Standardtexte/KI stehen nicht hinter Erweitert');
             if (tk.breiter > 1) melde(e, 1, 'f4-ticker', 'Ticker seitlich ' + tk.breiter + ' px zu breit');
             if (tk.kopfOben !== 0) melde(e, 9, 'f4-ticker', 'Kopfzeile nicht oben (' + tk.kopfOben + ')');
+
+            // 6 (Idee): Zurueck mit ungespeicherten Aenderungen fragt im App-Blatt, nie im Browser
+            let browserDialoge = 0;
+            const dialogZaehler = function () { browserDialoge++; };
+            page.on('dialog', dialogZaehler);
+            const tickerOffen = function () { return page.evaluate(function () { return document.getElementById('ticker-view').style.display === 'flex'; }); };
+            await page.tap('#ticker-view .vollbild-zurueck');
+            await sleep(400);
+            if (await tickerOffen()) melde(e, 9, 'f4-verwerfen', 'Zurueck ohne Aenderung schliesst nicht');
+            if (await page.$('#bestaetigen-titel')) melde(e, 9, 'f4-verwerfen', 'Rueckfrage ohne Aenderung');
+            await overlayOeffnen(page, 'ticker');
+            await page.waitForSelector('#ticker-inhalt #ticker-aktiv', { state: 'attached', timeout: 5000 });
+            await sleep(400);
+            await page.tap('#ticker-view .schalter');
+            await page.tap('#ticker-view .vollbild-zurueck');
+            await page.waitForSelector('#bestaetigen-titel', { state: 'visible', timeout: 3000 });
+            await sleep(300);
+            if ((await text(page, '#bestaetigen-titel')) !== 'Änderungen verwerfen?') melde(e, 9, 'f4-verwerfen', 'Titel "' + await text(page, '#bestaetigen-titel') + '"');
+            if (!(await tickerOffen())) melde(e, 9, 'f4-verwerfen', 'Ansicht schon zu, bevor die Antwort da ist');
+            await messe(page, e, vp, 'f4-verwerfen', { schrift: false });
+            await foto(page, vp, 'ticker-verwerfen');
+            await page.locator('.sheet:has(#bestaetigen-titel) .btn', { hasText: 'Abbrechen' }).tap({ timeout: 5000 });
+            await sleep(400);
+            if (!(await tickerOffen())) melde(e, 9, 'f4-verwerfen', 'Abbrechen schliesst die Ansicht trotzdem');
+            if (!(await page.isChecked('#ticker-aktiv'))) melde(e, 9, 'f4-verwerfen', 'Aenderung nach Abbrechen verloren');
+            await page.tap('#ticker-view .vollbild-zurueck');
+            await page.waitForSelector('#bestaetigen-titel', { state: 'visible', timeout: 3000 });
+            await sleep(300);
+            await page.locator('.sheet:has(#bestaetigen-titel) .btn-danger', { hasText: 'Verwerfen' }).tap({ timeout: 5000 });
+            await sleep(400);
+            if (await tickerOffen()) melde(e, 9, 'f4-verwerfen', 'Verwerfen schliesst nicht');
+            await overlayOeffnen(page, 'ticker');
+            await page.waitForSelector('#ticker-inhalt #ticker-aktiv', { state: 'attached', timeout: 5000 });
+            await sleep(400);
+            if (await page.isChecked('#ticker-aktiv')) melde(e, 9, 'f4-verwerfen', 'Verworfene Aenderung ist wieder da');
+            page.off('dialog', dialogZaehler);
+            if (browserDialoge) melde(e, 9, 'f4-verwerfen', browserDialoge + ' Browser-Dialog(e)');
 
             // Erweitert aufklappen: Texte, KI und Vorschau erscheinen
             await page.locator('#ticker-view .ticker-erweitert > summary').scrollIntoViewIfNeeded();
@@ -1389,6 +1482,7 @@ async function testAufraeumen(page, e, archive0) {
                 if (k) p.position = k[2];
                 p.suspendedUntilGameTime = null;
                 p.sperrePlatz = null;
+                delete p.warTorwart;
             });
             if (window.Timer.getTimerState().phase !== 'vor' || window.Sync.getState().aktionen.length) {
                 await window.Timer.endGame({ bestaetigt: true });
@@ -1823,6 +1917,33 @@ async function ablaufTest(browser, base) {
         });
         ok(st3.a === 0 && st3.m === 0 && st3.phase === 'vor' && st3.sek === 0, 'archiv', 'nach Archivieren: ' + JSON.stringify(st3));
 
+        // 2.1 Auszeiten im Archiv und im Spielbericht
+        const arch = await page.evaluate(async function (f) {
+            const r = await fetch('/api/archive/' + encodeURIComponent(f));
+            return r.json();
+        }, neueArchive[0]);
+        ok(Array.isArray(arch.auszeiten) && arch.auszeiten.length === 1 && arch.auszeiten[0].team === 'heim'
+            && arch.auszeiten[0].halbzeit === 1 && typeof arch.auszeiten[0].spielzeit === 'number', 'auszeiten', 'Archiv-Feld: ' + JSON.stringify(arch.auszeiten));
+        await page.evaluate(function (f) { window.Report.showArchiveReport(f); }, neueArchive[0]);
+        await page.waitForSelector('#report-content .rep-sheet', { state: 'visible', timeout: 10000 });
+        const azText = await page.evaluate(function () {
+            const el = document.querySelector('#report-content .rep-auszeiten');
+            return el ? el.textContent.replace(/\s+/g, ' ').trim() : null;
+        });
+        ok(azText && azText.indexOf('Auszeiten') === 0 && azText.indexOf(TEAM_HEIM) !== -1 && azText.indexOf('1. Halbzeit') !== -1, 'auszeiten', 'Bericht-Abschnitt: "' + azText + '"');
+        ok(await page.evaluate(function () { return !!document.querySelector('#report-content .rep-svg line[stroke-width="3"]'); }), 'auszeiten', 'Auszeit-Strich im Spielstandverlauf fehlt');
+        await page.evaluate(function () { document.querySelector('#report-content .rep-auszeiten').scrollIntoView(); });
+        await messe(page, e, vp, 'auszeiten-bericht', { touch: true, feld: false, schrift: false });
+        await foto(page, vp, 'auszeiten-bericht');
+        // Altes Archivspiel ohne das Feld: Bericht rendert ohne Abschnitt und ohne Fehler
+        const ohne = await page.evaluate(function () {
+            window.Report.showReport(window.Store.getSPIELER(), [{ id: 1, spielerId: window.Store.getSPIELER()[2].id, typ: 'WurfTor_Aussen', label: 'x', spielzeit: 60, halbzeit: 1 }], { names: { heim: 'A', gast: 'B' } });
+            return { sheet: !!document.querySelector('#report-content .rep-sheet'), az: !!document.querySelector('#report-content .rep-auszeiten') };
+        });
+        ok(ohne.sheet && !ohne.az, 'auszeiten', 'Altes Archiv ohne Auszeiten: ' + JSON.stringify(ohne));
+        await page.evaluate(function () { window.Report.closeReport(); const a = document.getElementById('archive-view'); if (a) a.style.display = 'none'; });
+        await sleep(300);
+
         // Reload in der Pause: Phase bleibt
         await page.fill('#start-spielname', 'Layouttest');
         await page.tap('#start-los');
@@ -1847,6 +1968,294 @@ async function ablaufTest(browser, base) {
         t.fehler.forEach(function (x) { melde(e, 8, 'ablauf', x); });
         await testAufraeumen(page, e, archive0);
         await t.ctx.close();
+    }
+}
+
+
+// 2.3 Rueckmeldung beim Erfassen: Vibration (abschaltbar) und Aufleuchten
+async function rueckmeldungTest(browser, base) {
+    const vp = { w: 390, h: 844, handy: true };
+    const e = neu({ w: 'Rueckmeldung 390', h: '844' });
+    const t = await neuesTestSpiel(browser, base, vp);
+    const page = t.page;
+    const ok = function (bedingung, zustand, meldung) { if (!bedingung) melde(e, 9, zustand, meldung); };
+    const archive0 = [];
+    try {
+        archive0.push.apply(archive0, await archivListe(page));
+        await page.evaluate(function () { try { localStorage.removeItem('ht_vibration'); } catch (x) { /* egal */ } });
+        await spielBereitstellen(page, async function () {
+            ok(await page.isChecked('#start-vibration'), 'vib-schalter', 'Standard ist nicht "an"');
+            const spur = page.locator('#start-vibration + .schalter-spur');
+            const bb = await spur.boundingBox();
+            ok(bb && bb.height >= 24, 'vib-schalter', 'Schalter zu klein: ' + JSON.stringify(bb));
+            await page.tap('label.schalter:has(#start-vibration)');
+            ok((await page.evaluate(function () { return localStorage.getItem('ht_vibration'); })) === '0'
+                && !(await page.isChecked('#start-vibration')), 'vib-schalter', 'Ausschalten wird nicht gespeichert');
+            await page.reload();
+            await page.waitForSelector('#start-formular', { state: 'visible', timeout: 20000 }).catch(function () {});
+            await sleep(500);
+            ok(!(await page.isChecked('#start-vibration')), 'vib-schalter', 'Aus-Zustand nach Neuladen verloren');
+            await page.tap('label.schalter:has(#start-vibration)');
+            ok((await page.evaluate(function () { return localStorage.getItem('ht_vibration'); })) === '1', 'vib-schalter', 'Einschalten wird nicht gespeichert');
+            await messe(page, e, vp, 'start-vibration', { schrift: false });
+            await foto(page, vp, 'start-vibration');
+        });
+        await tippe(page, '#timer-btn');   // Anpfiff
+        await page.evaluate(function () {
+            window.__vib = [];
+            navigator.vibrate = function (n) { window.__vib.push(n); return true; };
+            window.__puls = [];
+            new MutationObserver(function (list) {
+                list.forEach(function (m) {
+                    const n = m.target;
+                    if (n.classList && n.classList.contains('erfasst-puls')) {
+                        const b = n.querySelector('.player-badge');
+                        window.__puls.push({ id: n.dataset.spielerId, anim: b ? getComputedStyle(b).animationName : null });
+                    }
+                });
+            }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        });
+        const einmal = {};
+        await tor(page, e, vp, 'Lukas', einmal);
+        let v = await page.evaluate(function () { return { vib: window.__vib, puls: window.__puls }; });
+        ok(v.vib.length === 1 && v.vib[0] === 30, 'vibration', 'Vibration nach dem Tor: ' + JSON.stringify(v.vib));
+        ok(v.puls.length >= 1 && /erfasst-puls/.test(v.puls[0].anim || ''), 'puls', 'Aufleuchten: ' + JSON.stringify(v.puls));
+        await sleep(600);
+        ok(await page.evaluate(function () { return document.querySelectorAll('.erfasst-puls').length === 0; }), 'puls', 'Klasse bleibt haengen');
+
+        // Schalter aus: keine Vibration, Aufleuchten bleibt
+        await page.evaluate(function () { localStorage.setItem('ht_vibration', '0'); window.__puls.length = 0; });
+        await tor(page, e, vp, 'Lukas', einmal);
+        v = await page.evaluate(function () { return { vib: window.__vib, puls: window.__puls }; });
+        ok(v.vib.length === 1, 'vibration', 'Vibration trotz "aus": ' + JSON.stringify(v.vib));
+        ok(v.puls.length >= 1, 'puls', 'Aufleuchten fehlt bei Vibration aus');
+
+        // Bewegung reduziert: keine Animation
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.evaluate(function () { window.__puls.length = 0; });
+        await tor(page, e, vp, 'Lukas', einmal);
+        v = await page.evaluate(function () { return window.__puls; });
+        ok(v.length >= 1 && v.every(function (x) { return x.anim === 'none'; }), 'puls', 'Animation trotz reduzierter Bewegung: ' + JSON.stringify(v));
+        // Screenshot mitten im Aufleuchten
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.evaluate(function () { localStorage.setItem('ht_vibration', '1'); });
+    } catch (err) {
+        melde(e, 9, 'rueckmeldung', 'Abgebrochen: ' + String(err.stack || err.message).split('\n').slice(0, 4).join(' | '));
+        try { await page.screenshot({ path: path.join(OUT, 'rueckmeldung-abbruch.png') }); } catch (err2) { /* egal */ }
+    } finally {
+        t.fehler.forEach(function (x) { melde(e, 8, 'rueckmeldung', x); });
+        await testAufraeumen(page, e, archive0);
+        await t.ctx.close();
+    }
+}
+
+// 2.4 Torwart in einem Tipp wechseln (Bank-Torwart) und Auswahl bei "Torwart fehlt"
+async function torwartTest(browser, base) {
+    const vp = { w: 390, h: 844, handy: true };
+    const e = neu({ w: 'Torwart 390', h: '844' });
+    const t = await neuesTestSpiel(browser, base, vp);
+    const page = t.page;
+    const ok = function (bedingung, zustand, meldung) { if (!bedingung) melde(e, 9, zustand, meldung); };
+    const archive0 = [];
+    const info = function () {
+        return page.evaluate(function () {
+            const feld = window.Store.berechneFeld();
+            const pos = {};
+            window.Store.getSPIELER().forEach(function (p) { pos[p.name.split(' ')[0]] = p.position; });
+            return {
+                tw: feld.belegt.TW ? feld.belegt.TW.name.split(' ')[0] : null,
+                aktiv: (window.Store.getActiveGoalkeeper() || {}).name ? window.Store.getActiveGoalkeeper().name.split(' ')[0] : null,
+                pos: pos
+            };
+        });
+    };
+    try {
+        archive0.push.apply(archive0, await archivListe(page));
+        await spielBereitstellen(page);
+        await tippe(page, '#timer-btn');   // Anpfiff
+        let i = await info();
+        ok(i.tw === 'Maximilian', 'start', 'Im Tor steht ' + i.tw);
+
+        // 1. Bank-Torwart antippen -> "Ins Tor stellen" -> Tausch
+        await waehle(page, 'Konstantin');
+        const knopf = page.locator('#court-action-sheet .cas-ins-tor');
+        ok((await knopf.count()) === 1, 'sheet', 'Knopf "Ins Tor stellen" fehlt');
+        await knopf.tap({ timeout: 8000 });
+        await sleep(500);
+        i = await info();
+        ok(i.tw === 'Konstantin' && i.pos.Maximilian === 'Bank' && i.aktiv === 'Konstantin', 'tausch', 'nach dem Tausch: ' + JSON.stringify(i));
+        ok(!(await page.$('#court-action-sheet')), 'tausch', 'Sheet bleibt offen');
+        ok(/Im Tor: #16/.test(await page.evaluate(function () { return Array.from(document.querySelectorAll('.toast')).map(function (x) { return x.textContent; }).join(' / '); })), 'tausch', 'Hinweis "Im Tor" fehlt');
+        ok((await page.locator('.court-active-area .court-player-node.pos-TW', { hasText: 'Konstantin' }).count()) === 1, 'tausch', 'Konstantin steht nicht im Tor-Kreis');
+        // Die Gegentore/Aktionen gehen jetzt auf den neuen Torwart
+        await tor(page, e, vp, 'Lukas', {});
+        const tw1 = await page.evaluate(function () {
+            const a = window.Sync.getState().aktionen; const k = window.Store.getSPIELER().find(function (p) { return p.name.indexOf('Konstantin') === 0; });
+            return a.length === 1 && a[0].torwartId === k.id;
+        });
+        ok(tw1, 'tausch', 'Aktion hat nicht den neuen Torwart gespeichert');
+        // und zurueck: Maximilian (jetzt Bank, war Torwart) hat den Knopf
+        await waehle(page, 'Maximilian');
+        ok((await page.locator('#court-action-sheet .cas-ins-tor').count()) === 1, 'zurueck', 'Knopf bei frueherem Torwart fehlt');
+        await page.locator('#court-action-sheet .cas-ins-tor').tap({ timeout: 8000 });
+        await sleep(500);
+        i = await info();
+        ok(i.tw === 'Maximilian' && i.pos.Konstantin === 'Bank', 'zurueck', 'Rueckwechsel: ' + JSON.stringify(i));
+
+        // 2. Gesperrter Torwart kommt nicht hinein, Tor leer -> Marker antippen -> Auswahl
+        await strafe(page, 'Maximilian');
+        i = await info();
+        ok(i.tw === null, 'fehlt', 'Tor nicht leer: ' + i.tw);
+        const zone = page.locator('.court-drop-zone.pos-TW.is-fehlt');
+        ok(/Torwart fehlt/.test(await zone.innerText()), 'fehlt', 'Marker fehlt');
+        const gesperrt = await page.evaluate(function () {
+            const m = window.Store.getSPIELER().find(function (p) { return p.name.indexOf('Maximilian') === 0; });
+            return window.Store.stelleInsTor(m.id);
+        });
+        ok(gesperrt.ok === false && /gesperrt/.test(gesperrt.grund || ''), 'fehlt', 'Gesperrter Torwart liess sich ins Tor stellen: ' + JSON.stringify(gesperrt));
+        await zone.tap({ timeout: 8000 });
+        await page.waitForSelector('.sheet:not([hidden]) .cas-tw-wahl', { state: 'visible', timeout: 5000 });
+        await sleep(300);
+        const wahl = await page.evaluate(function () {
+            return Array.from(document.querySelectorAll('.sheet:not([hidden]) .cas-tw-wahl')).map(function (b) { return b.textContent.trim(); });
+        });
+        ok(wahl.length >= 5 && /^#16 Konstantin/.test(wahl[0]) && / · Torwart$/.test(wahl[0]), 'wahl', 'Auswahl: ' + JSON.stringify(wahl));
+        ok(!wahl.some(function (x) { return x.indexOf('Maximilian') !== -1; }), 'wahl', 'Gesperrter Torwart in der Auswahl');
+        ok(wahl.some(function (x) { return x.indexOf('Paul') !== -1 && x.indexOf('Torwart') === -1; }), 'wahl', 'Feldspieler fehlen in der Auswahl');
+        await messe(page, e, vp, 'wahl', { schrift: false });
+        await foto(page, vp, 'torwart-wahl-test');
+        await page.locator('.sheet:not([hidden]) .cas-tw-wahl', { hasText: 'Konstantin' }).tap({ timeout: 8000 });
+        await sleep(500);
+        i = await info();
+        ok(i.tw === 'Konstantin' && i.aktiv === 'Konstantin', 'wahl', 'Nach der Auswahl: ' + JSON.stringify(i));
+        ok((await page.locator('.court-drop-zone.is-fehlt').count()) === 0, 'wahl', 'Marker bleibt stehen');
+        // Rueckgaengig der Strafe zurueck, Zustand aufraeumen
+        await page.evaluate(function () {
+            window.Sync.getState().aktiverTorwartId = null;
+            window.Store.getSPIELER().forEach(function (p) { delete p.warTorwart; });
+        });
+    } catch (err) {
+        melde(e, 9, 'torwart', 'Abgebrochen: ' + String(err.stack || err.message).split('\n').slice(0, 4).join(' | '));
+        try { await page.screenshot({ path: path.join(OUT, 'torwart-abbruch.png') }); } catch (err2) { /* egal */ }
+    } finally {
+        t.fehler.forEach(function (x) { melde(e, 8, 'torwart', x); });
+        await kaderWiederherstellen(page).catch(function () {});
+        await testAufraeumen(page, e, archive0);
+        await t.ctx.close();
+    }
+}
+
+// 2.5 Offline-Start: Spiel laeuft, Netz weg, zweimal neu laden -> das Spiel samt Tor
+// muss erscheinen (kein weisser Bildschirm, kein Seitenfehler); danach wieder online:
+// ein zweites Tor kommt beim Server an. Dieser Lauf braucht den Service Worker.
+async function offlineTest(browser, base) {
+    const vp = { w: 390, h: 844, handy: true };
+    const e = neu({ w: 'Offline 390', h: '844' });
+    const ctx = await browser.newContext({
+        viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 1,
+        isMobile: true, hasTouch: true, serviceWorkers: 'allow'
+    });
+    const page = await ctx.newPage();
+    const fehler = [];
+    let dialoge = 0;
+    page.on('pageerror', function (err) { fehler.push('pageerror: ' + err.message); });
+    page.on('console', function (m) {
+        if (m.type() !== 'error') return;
+        // Ohne Netz meldet der Browser jede gescheiterte Anfrage; das ist hier erwartet
+        if (/net::ERR_|Failed to fetch|Load failed/.test(m.text())) return;
+        const u = (m.location() && m.location().url) || '';
+        if (u.indexOf(base) === 0 || u === '') fehler.push('console.error: ' + m.text());
+    });
+    // Die Rueckfrage des Browsers beim Verlassen (ungesicherter Stand) ist kein Fehler dieses
+    // Tests, wird aber festgehalten; alles andere (alert/confirm/prompt) schon.
+    page.on('dialog', function (d) {
+        if (d.type() === 'beforeunload') { e.notiz.push('[offline] Browser-Rueckfrage beim Neuladen (ungesicherter Stand)'); d.accept().catch(function () {}); return; }
+        dialoge++; d.dismiss().catch(function () {});
+    });
+    const ok = function (bedingung, zustand, meldung) { if (!bedingung) melde(e, 9, zustand, meldung); };
+    const archive0 = [];
+    const imSpiel = async function (zustand) {
+        try {
+            await page.waitForFunction(function () {
+                return document.body.classList.contains('ansicht-spiel') && document.querySelector('.court-active-area') && window.Timer && window.Sync;
+            }, null, { timeout: 25000 });
+        } catch (err) {
+            const roh = await page.evaluate(function () { return (document.body.className || '') + ' | Text: ' + document.body.innerText.trim().slice(0, 80); }).catch(function () { return '?'; });
+            melde(e, 9, zustand, 'Spielansicht erscheint nicht (' + roh + ')');
+            try { await page.screenshot({ path: path.join(OUT, 'offline-' + zustand + '.png') }); } catch (e2) { /* egal */ }
+            return false;
+        }
+        await sleep(600);
+        return true;
+    };
+    try {
+        await anmelden(page, base);
+        archive0.push.apply(archive0, await archivListe(page));
+        // Service Worker bereit und Programmdateien abgelegt
+        await page.evaluate(function () { return navigator.serviceWorker.ready; });
+        await page.waitForFunction(async function () {
+            const namen = await caches.keys();
+            for (const n of namen) {
+                const c = await caches.open(n);
+                if (await c.match('js/ui.js') || await c.match(new URL('js/ui.js', location.href).pathname)) return true;
+            }
+            return false;
+        }, null, { timeout: 20000 });
+        // einmal online neu laden: jetzt steuert der Worker die Seite
+        await page.reload();
+        await page.waitForFunction(function () { return window.Sync && window.Store && !!navigator.serviceWorker.controller; }, null, { timeout: 20000 });
+        await sleep(500);
+
+        await spielBereitstellen(page);
+        await tippe(page, '#timer-btn');   // Anpfiff
+        await tor(page, e, vp, 'Lukas', {});
+        // Uhr anhalten: solange sie laeuft, schreibt sie jede Sekunde Einsatzzeiten in den Stand
+        await tippe(page, '#timer-btn');   // Unterbrechen
+        // gesichert abwarten: nichts mehr offen, Server kennt das Tor
+        await page.evaluate(function () { return window.Sync.flush(); });
+        await page.waitForFunction(function () { return !window.Sync.isPending(); }, null, { timeout: 20000 });
+        const serverVorher = await page.evaluate(async function () { const r = await fetch('/api/state'); const d = await r.json(); return (d.aktionen || []).length; });
+        ok(serverVorher === 1, 'online', 'Server kennt ' + serverVorher + ' Aktionen statt 1');
+
+        // Netz weg, zweimal neu laden
+        await ctx.setOffline(true);
+        for (let n = 1; n <= 2; n++) {
+            try {
+                await page.reload({ timeout: 30000 });
+            } catch (err) {
+                melde(e, 9, 'offline-' + n, 'Neuladen ohne Netz scheitert: ' + String(err.message).split('\n')[0]);
+                break;
+            }
+            if (!(await imSpiel('offline-' + n))) break;
+            const z = await zahlen(page);
+            const stand = await page.evaluate(function () { return { a: window.Sync.getState().aktionen.length, text: document.body.innerText.trim().length }; });
+            ok(stand.a === 1 && z.heim === '1', 'offline-' + n, 'Spiel/Tor fehlt nach Neuladen ' + n + ': Aktionen ' + stand.a + ', Stand ' + z.heim + ':' + z.gast);
+            ok(stand.text > 50, 'offline-' + n, 'Seite fast leer (' + stand.text + ' Zeichen)');
+            if (n === 1) await foto(page, vp, 'offline');
+        }
+
+        // Wieder online: zweites Tor erfassen, es kommt beim Server an
+        await ctx.setOffline(false);
+        await sleep(800);
+        if (await imSpiel('online-2')) {
+            await tippe(page, '#timer-btn');   // Weiter
+            await tor(page, e, vp, 'Felix', {});
+            await page.evaluate(function () { return window.Sync.flush(); }).catch(function () {});
+            await page.waitForFunction(function () { return !window.Sync.isPending(); }, null, { timeout: 30000 }).catch(function () {
+                melde(e, 9, 'online-2', 'Zweites Tor wird nicht gesichert (Status ' + 'offen' + ')');
+            });
+            const serverNachher = await page.evaluate(async function () { const r = await fetch('/api/state'); const d = await r.json(); return (d.aktionen || []).length; });
+            ok(serverNachher === 2, 'online-2', 'Server kennt ' + serverNachher + ' Aktionen statt 2');
+        }
+        ok(dialoge === 0, 'offline', dialoge + ' Browser-Dialog(e)');
+    } catch (err) {
+        melde(e, 9, 'offline', 'Abgebrochen: ' + String(err.stack || err.message).split('\n').slice(0, 4).join(' | '));
+        try { await page.screenshot({ path: path.join(OUT, 'offline-abbruch.png') }); } catch (err2) { /* egal */ }
+    } finally {
+        fehler.forEach(function (x) { melde(e, 8, 'offline', x); });
+        try { await ctx.setOffline(false); } catch (err3) { /* egal */ }
+        await testAufraeumen(page, e, archive0);
+        await ctx.close();
     }
 }
 
@@ -1883,23 +2292,47 @@ function ausgabe() {
     const base = 'http://127.0.0.1:' + srv.address().port;
     const nur = (process.env.HT_ONLY || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     const browser = await chromium.launch();
+    const szen = (process.env.HT_SZENARIO || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    const soll = function (n) { return !szen.length || szen.indexOf(n) !== -1; };
     try {
         for (const vp of VIEWPORTS) {
+            if (szen.length) break;
             if (nur.length && nur.indexOf(vp.w + 'x' + vp.h) === -1) continue;
             process.stdout.write('lauf ' + vp.w + 'x' + vp.h + ' ... ');
             await laufViewport(browser, base, vp);
             console.log('fertig');
         }
         if (!nur.length || nur.indexOf('390x844') !== -1) {
-            process.stdout.write('lauf Ablauf 390x844 ... ');
-            await ablaufTest(browser, base);
-            console.log('fertig');
-            process.stdout.write('lauf Sperre 390x844 ... ');
-            await sperrTest(browser, base);
-            console.log('fertig');
-            process.stdout.write('lauf Strafen 390x844 ... ');
-            await strafenTest(browser, base);
-            console.log('fertig');
+            if (soll('ablauf')) {
+                process.stdout.write('lauf Ablauf 390x844 ... ');
+                await ablaufTest(browser, base);
+                console.log('fertig');
+            }
+            if (soll('rueckmeldung')) {
+                process.stdout.write('lauf Rueckmeldung 390x844 ... ');
+                await rueckmeldungTest(browser, base);
+                console.log('fertig');
+            }
+            if (soll('torwart')) {
+                process.stdout.write('lauf Torwart 390x844 ... ');
+                await torwartTest(browser, base);
+                console.log('fertig');
+            }
+            if (soll('offline')) {
+                process.stdout.write('lauf Offline 390x844 ... ');
+                await offlineTest(browser, base);
+                console.log('fertig');
+            }
+            if (soll('sperre')) {
+                process.stdout.write('lauf Sperre 390x844 ... ');
+                await sperrTest(browser, base);
+                console.log('fertig');
+            }
+            if (soll('strafen')) {
+                process.stdout.write('lauf Strafen 390x844 ... ');
+                await strafenTest(browser, base);
+                console.log('fertig');
+            }
         }
     } finally {
         await browser.close();

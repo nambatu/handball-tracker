@@ -1,0 +1,72 @@
+# Naechtliche Sicherung aller Tabellen und Avatare + Aufraeumen unbenutzter Avatare.
+#
+# Braucht EIN Repository-Geheimnis: SUPABASE_SERVICE_ROLE_KEY (siehe docs/BETRIEB.md).
+#
+# WICHTIG - warum die Sicherung verschluesselt wird: dieses Repository ist
+# oeffentlich, und Artefakte oeffentlicher Repositories kann jeder angemeldete
+# GitHub-Nutzer herunterladen. In der Sicherung stehen aber Benutzernamen und
+# Spielerdaten. Deshalb wird alles in EINE verschluesselte Datei gepackt; das
+# Passwort ist der Service-Schluessel selbst (steht im Supabase-Dashboard).
+name: Sicherung
+
+on:
+  schedule:
+    - cron: '17 2 * * *'   # jede Nacht, 02:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sicherung
+  cancel-in-progress: false
+
+jobs:
+  sicherung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # "ja" = unbenutzte Avatare (aelter als 7 Tage) wirklich loeschen.
+      AVATARE_AUFRAEUMEN: 'ja'
+    steps:
+      - name: Geheimnis pruefen
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Das Repository-Geheimnis SUPABASE_SERVICE_ROLE_KEY fehlt. Bitte eintragen: Settings > Secrets and variables > Actions > New repository secret (Anleitung: docs/BETRIEB.md)."
+            exit 1
+          fi
+
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Datum merken
+        id: datum
+        run: echo "tag=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      # Exportiert die Tabellen, laedt die Avatare, loescht danach (nur bei
+      # AVATARE_AUFRAEUMEN=ja) die unbenutzten. Gesichert wird VOR dem Loeschen.
+      - name: Sichern und Avatare aufraeumen
+        run: node scripts/sicherung.mjs
+
+      # always(): auch wenn das Aufraeumen scheiterte, soll die Sicherung
+      # nicht verloren gehen - aber nur, wenn es sie schon gibt.
+      - name: Sicherung verschluesseln
+        if: always() && hashFiles('sicherung/INFO.txt') != ''
+        run: |
+          tar -czf - sicherung | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -pass env:SUPABASE_SERVICE_ROLE_KEY -out "sicherung-${{ steps.datum.outputs.tag }}.tar.gz.enc"
+
+      - name: Sicherung als Artefakt ablegen (30 Tage)
+        if: always() && hashFiles('sicherung-*.tar.gz.enc') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sicherung-${{ steps.datum.outputs.tag }}
+          path: sicherung-*.tar.gz.enc
+          retention-days: 30
+          if-no-files-found: error

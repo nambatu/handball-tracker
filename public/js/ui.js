@@ -79,7 +79,10 @@ function closeGoalkeeperPicker() {
 }
 
 function selectGoalkeeper(playerId) {
-    if (window.Store.setActiveGoalkeeper(playerId)) {
+    // Wer als Torwart "im Tor" gewaehlt wird, steht dann auch am Tor-Platz
+    const r = window.Store.stelleInsTor(playerId, window.Timer ? window.Timer.getTimerState().spielzeitSekunden : 0);
+    if (!r.ok && window.Toast) window.Toast(r.grund, { type: 'warn', duration: 4000 });
+    if (r.ok && window.Store.setActiveGoalkeeper(playerId)) {
         const gk = window.Store.getActiveGoalkeeper();
         closeGoalkeeperPicker();
         renderRosterList();   // die Kader-Ansicht zeigt den Torwart
@@ -94,10 +97,11 @@ function selectGoalkeeper(playerId) {
 // ===================================================================
 // Das grosse Aufblitzen ueber dem halben Bildschirm hat im Spiel mehr
 // gestoert als geholfen - es verdeckte genau den Bereich, auf den man
-// als naechstes tippen will. Geblieben ist der kurze Vibrationsimpuls:
-// der bestaetigt den Tipper, ohne etwas zu verdecken.
-// (Auf iOS gibt es navigator.vibrate nicht - dort quittiert der
-// Rueckgaengig-Toast die Aktion.)
+// als naechstes tippen will. Geblieben sind der kurze Vibrationsimpuls
+// (abschaltbar, Startseite) und ein kurzes Aufleuchten des Spielerkreises:
+// beides bestaetigt den Tipper, ohne etwas zu verdecken.
+// (Auf iOS gibt es navigator.vibrate nicht - dort quittieren das
+// Aufleuchten und der Rueckgaengig-Toast die Aktion.)
 
 function feedbackKindFor(actionType) {
     const t = String(actionType || '');
@@ -108,10 +112,31 @@ function feedbackKindFor(actionType) {
     return 'neutral';
 }
 
-function pulseFeedback(kind) {
+/** Schalter "Vibration beim Erfassen" (Startseite). Standard: an. */
+function vibrationAn() {
     try {
-        if (navigator.vibrate) navigator.vibrate(kind === 'tor' ? [30, 40, 60] : 35);
+        return localStorage.getItem('ht_vibration') !== '0';
+    } catch (e) { return true; }   // Speicher gesperrt (privater Modus): Standard
+}
+
+/**
+ * Rueckmeldung nach einer erfassten Aktion: kurzes Vibrieren (wenn das Geraet
+ * es kann und der Schalter an ist) und ein kurzes Aufleuchten des Spielers
+ * am Feld. Bewusst erst NACH updateUI aufrufen: das baut die Kreise neu, ein
+ * Puls vorher liefe auf einem Knoten, der gleich weg ist.
+ */
+function rueckmeldungErfasst(playerId) {
+    try {
+        if (vibrationAn() && navigator.vibrate) navigator.vibrate(30);
     } catch (e) { /* nicht unterstuetzt - egal */ }
+    try {
+        const node = document.querySelector('.court-player-node[data-spieler-id="' + String(playerId).replace(/"/g, '') + '"]');
+        if (!node) return;
+        node.classList.remove('erfasst-puls');
+        void node.offsetWidth;   // Neustart der Animation erzwingen
+        node.classList.add('erfasst-puls');
+        setTimeout(function () { node.classList.remove('erfasst-puls'); }, 450);
+    } catch (e) { /* Anzeige ist nur Beiwerk */ }
 }
 
 /** Spielernamen kommen aus Nutzereingaben und landen in innerHTML. */
@@ -354,6 +379,17 @@ function openActionSheet(playerId, posClass) {
         });
     }
 
+    // Torwart auf der Bank: ein Tipp stellt ihn ins Tor (Tausch mit dem bisherigen).
+    // Nicht in der Unterauswahl einer Aktion - dort geht es um etwas anderes.
+    if (!inUnterstufe && window.Store.istBankTorwart(player)) {
+        const tw = document.createElement('button');
+        tw.type = 'button';
+        tw.className = 'court-action-btn neutral cas-ins-tor';
+        tw.textContent = 'Ins Tor stellen';
+        tw.onclick = function (e) { e.stopPropagation(); torwartEinwechseln(player.id); };
+        grid.appendChild(tw);
+    }
+
     sheet.appendChild(grid);
     if (nurStrafen) {
         const hinweis = document.createElement('div');
@@ -363,6 +399,45 @@ function openActionSheet(playerId, posClass) {
     }
     document.body.appendChild(sheet);
     positionActionSheet();
+}
+
+/** Spieler ins Tor stellen (Tausch) und Rueckmeldung geben. */
+function torwartEinwechseln(playerId) {
+    const r = window.Store.stelleInsTor(playerId, window.Timer ? window.Timer.getTimerState().spielzeitSekunden : 0);
+    selectedPlayerId = null;
+    selectedPrimaryAction = null;
+    selectedPrimaryActionCategory = null;
+    if (!r.ok) {
+        if (window.Toast) window.Toast(r.grund, { type: 'warn', duration: 4000 });
+    } else if (window.Toast) {
+        const p = window.Store.getSPIELER().find(function (x) { return x.id === playerId; });
+        if (p) window.Toast('Im Tor: #' + p.nummer + ' ' + p.name, { type: 'success', duration: 2500 });
+    }
+    updateUI();
+}
+
+/** Tipp auf "Torwart fehlt": Auswahl, wer ins Tor geht (Torhueter zuerst, dann die uebrige Bank). */
+function oeffneTorwartWahl() {
+    const jetzt = window.Timer ? window.Timer.getTimerState().spielzeitSekunden : 0;
+    const kandidaten = window.Store.torwartKandidaten(jetzt);
+    if (kandidaten.length === 0) {
+        if (window.Toast) window.Toast('Niemand auf der Bank, der ins Tor gehen kann.', { type: 'warn', duration: 4000 });
+        return;
+    }
+    blatt('Wer geht ins Tor?', function (panel, zu) {
+        // Geisterklick: das Blatt erscheint unter dem Finger, der nachgereichte
+        // Klick des Browsers traefe sonst einen Eintrag der Liste.
+        const offenSeit = Date.now();
+        kandidaten.forEach(function (p) {
+            const istTw = window.Store.isGoalkeeper(p) || !!p.warTorwart;
+            const k = bauKnopf('#' + p.nummer + ' ' + p.name + (istTw ? ' · Torwart' : ''), 'btn-gross btn-block cas-tw-wahl', function () {
+                if (Date.now() - offenSeit < 450) return;
+                zu();
+                torwartEinwechseln(p.id);
+            });
+            panel.appendChild(k);
+        });
+    });
 }
 
 function renderDynamicView() {
@@ -515,6 +590,8 @@ const Vollbild = (function () {
      *   hinweis - kurzer Erklaertext ueber dem Inhalt (optional)
      *   aktion  - { text, onClick } - hoechstens ein Knopf rechts oben (optional)
      *   onZu    - wird nach dem Schliessen gerufen (optional)
+     *   vorZu   - wird beim Tipp auf "Zurueck" VOR dem Schliessen gerufen und darf
+     *             ein Versprechen liefern; bei false bleibt die Ansicht offen (optional)
      */
     function oeffne(opt) {
         let box = document.getElementById(opt.id);
@@ -533,7 +610,13 @@ const Vollbild = (function () {
             zurueck.type = 'button';
             zurueck.className = 'vollbild-zurueck';
             zurueck.innerHTML = PFEIL + '<span>Zurück</span>';
-            zurueck.addEventListener('click', function () { schliesse(opt.id); });
+            zurueck.addEventListener('click', function () {
+                // Eine Ansicht kann das Zurueck abfangen (vorZu, z. B. "Aenderungen verwerfen?")
+                if (!box._vorZu) { schliesse(opt.id); return; }
+                Promise.resolve(box._vorZu()).then(function (weiter) {
+                    if (weiter !== false) schliesse(opt.id);
+                });
+            });
             const titel = document.createElement('h2');
             titel.id = opt.id + '-titel';
             titel.className = 'vollbild-titel';
@@ -554,6 +637,7 @@ const Vollbild = (function () {
             document.body.appendChild(box);
         }
         box._onZu = opt.onZu || null;
+        box._vorZu = opt.vorZu || null;
         box.querySelector('.vollbild-titel').textContent = opt.titel || '';
         const hinweis = box.querySelector('.vollbild-hinweis');
         hinweis.textContent = opt.hinweis || '';
@@ -690,7 +774,7 @@ function buildHistoryInto(container, limit) {
                 <strong>${escapeHtml(playerNumber)} ${escapeHtml(playerName)}</strong>
                 ${assistText}
             </span>
-            <span class="history-action">${escapeHtml(ohneEmoji(entry.label))}</span>
+            <span class="history-action">${escapeHtml(window.Store.aktionsName(entry.typ, entry.label))}</span>
         `;
         container.appendChild(el);
     });
@@ -698,7 +782,7 @@ function buildHistoryInto(container, limit) {
 
 /** Gespeicherte Bezeichnungen tragen ein Emoji (der Ticker braucht es); die Ansicht zeigt nur den Text. */
 function ohneEmoji(text) {
-    return String(text || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '').trim();
+    return window.Store.ohneEmoji(text);
 }
 
 function auszeitTeamName(team) {
@@ -866,8 +950,9 @@ function nachtragBlatt() {
             updateActionCount();
             renderHistory();
             updateScoreboard();
+            rueckmeldungErfasst(p.id);
             if (window.Toast) {
-                window.Toast('Nachgetragen: ' + window.Timer.formatTime(daten.sek) + ' #' + p.nummer + ' ' + ohneEmoji(label), {
+                window.Toast('Nachgetragen: ' + window.Timer.formatTime(daten.sek) + ' #' + p.nummer + ' ' + window.Store.aktionsName(typ, label), {
                     type: 'success', duration: 6000, actionLabel: 'Rückgängig',
                     onAction: function () { removeActionById(r.aktion.id, false); }
                 });
@@ -1109,14 +1194,6 @@ function erfassenAbgelehnt(grund) {
     zeigeErfassenAbgelehnt(grund);
 }
 
-/** Neues Spiel oder Spiel verlassen: keine Auswahl uebernehmen. (Name bleibt, start.js und timer.js rufen ihn.) */
-function vergissUhrWahl() {
-    selectedPlayerId = null;
-    selectedPrimaryAction = null;
-    selectedPrimaryActionCategory = null;
-    tempActionData = null;
-}
-
 // ===================================================================
 // SHEETS (Menue, Spiel-Info, Zeitkorrektur)
 // ===================================================================
@@ -1324,7 +1401,6 @@ function executeSaveAction(player, actionType, actionLabel, category, assistId) 
     updateScoreboard();
 
     const kind = feedbackKindFor(actionType);
-    pulseFeedback(kind);
 
     // Hier wird NICHT mehr getickert. Die Nachricht entsteht serverseitig
     // aus dem State-Push. Vom Browser aus zu feuern hiesse: jeder Reload
@@ -1335,11 +1411,12 @@ function executeSaveAction(player, actionType, actionLabel, category, assistId) 
     selectedPrimaryAction = null;
     selectedPrimaryActionCategory = null;
     updateUI();
+    rueckmeldungErfasst(player.id);
 
     // Rueckgaengig direkt dort, wo man gerade hingeschaut hat - statt
     // unten den Undo-Knopf zu suchen und zwei Dialoge wegzuklicken.
     if (window.Toast) {
-        window.Toast(`#${player.nummer} ${String(player.name).split(' ')[0]} · ${actionLabel}`, {
+        window.Toast(`#${player.nummer} ${String(player.name).split(' ')[0]} · ${window.Store.aktionsName(actionType, actionLabel)}`, {
             type: kind === 'tor' ? 'success' : (kind === 'fehler' ? 'warn' : 'info'),
             duration: 6000,
             actionLabel: 'Rückgängig',
@@ -1375,7 +1452,7 @@ function removeActionById(actionId, mitWiederherstellen) {
 
     if (mitWiederherstellen && window.Toast) {
         const p = window.Store.getSPIELER().find(x => x.id === entfernt.spielerId);
-        window.Toast(`Zurückgenommen: ${p ? '#' + p.nummer + ' ' : ''}${entfernt.label}`, {
+        window.Toast(`Zurückgenommen: ${p ? '#' + p.nummer + ' ' : ''}${window.Store.aktionsName(entfernt.typ, entfernt.label)}`, {
             type: 'info',
             duration: 6000,
             actionLabel: 'Doch behalten',
@@ -1440,7 +1517,7 @@ function openActionEdit(actionId) {
 
     info.innerHTML = '<span class="ae-time">'
         + (window.Timer ? window.Timer.formatTime(action.spielzeit) : '') + '</span>'
-        + '<strong>' + escapeHtml(action.label) + '</strong>'
+        + '<strong>' + escapeHtml(window.Store.aktionsName(action.typ, action.label)) + '</strong>'
         + '<span class="ae-cur">aktuell: '
         + (p ? '#' + escapeHtml(p.nummer) + ' ' + escapeHtml(p.name) : 'Unbekannt') + '</span>';
 
@@ -2324,6 +2401,14 @@ function renderCourtView(container) {
         } else if (torFehlt) {
             dropZone.classList.add('is-fehlt');
             dropZone.innerHTML = '<span class="dz-label">Torwart fehlt</span>';
+            // Antippen oeffnet die Auswahl, wer ins Tor geht
+            dropZone.setAttribute('role', 'button');
+            dropZone.tabIndex = 0;
+            dropZone.setAttribute('aria-label', 'Torwart fehlt – Torwart auswählen');
+            onTap(dropZone, oeffneTorwartWahl);
+            dropZone.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffneTorwartWahl(); }
+            });
         } else {
             // Beschriftung macht aus dem raetselhaften gestrichelten Kreis
             // einen erkennbar leeren Platz
@@ -2367,6 +2452,7 @@ function renderCourtView(container) {
         const gesperrt = window.Store.istGesperrt(player, jetzt);
         if (gesperrt) node.classList.add('is-gesperrt');
         node.setAttribute('role', 'button');
+        node.dataset.spielerId = player.id;
         node.tabIndex = 0;
         node.setAttribute('aria-label', '#' + player.nummer + ' ' + player.name + (gesperrt ? ' (gesperrt)' : ''));
         node.setAttribute('aria-pressed', selectedPlayerId === player.id ? 'true' : 'false');
@@ -2428,7 +2514,6 @@ window.UI = {
     auszeitAbbrechen,
     refreshBalken,
     sperreBeendet,
-    vergissUhrWahl,
     verlasseSpiel,
     closeActionSheet,
     updateScoreboard,
@@ -2441,7 +2526,10 @@ window.UI = {
     reassignAction,
     reassignAssist,
     deleteEditedAction,
-    pulseFeedback,
+    rueckmeldungErfasst,
+    torwartEinwechseln,
+    oeffneTorwartWahl,
+    vibrationAn,
     refreshSuspensions,
     selectPlayer,
     selectAction,

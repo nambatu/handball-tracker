@@ -789,7 +789,6 @@ async function endGame(opt) {
     saveGameState();
 
     if (window.UI) {
-        window.UI.vergissUhrWahl();
         window.UI.updateActionCount();
         window.UI.renderHistory();
         window.UI.updateUI();

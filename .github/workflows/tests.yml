@@ -1,0 +1,66 @@
+# Tests bei jedem Push nach main (und auf Knopfdruck unter Actions).
+#
+# Es werden KEINE Geheimnisse gebraucht: die Tests legen sich ihre Konten selbst
+# an (Wegwerfkonten ueber die offene Registrierung) und loeschen sie am Ende.
+# Der oeffentliche Supabase-Schluessel steckt als Vorgabe in test/konten.mjs.
+#
+# Hinweis: die Registrierung erlaubt 5 Konten je Stunde und Adresse. Ein Lauf
+# braucht 3 (1 fuer den Layouttest, 2 fuer die Vertragstests). Zwei Laeufe
+# direkt hintereinander koennen am Limit scheitern - dann eine Stunde warten.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ein neuer Push bricht den noch laufenden Lauf ab; sonst stuenden zwei Laeufe
+# gleichzeitig auf denselben Testkonten-Namen und am Registrierungslimit.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Pakete installieren
+        run: npm ci
+
+      # Playwright steht bewusst NICHT in package.json (der Server braucht es nicht).
+      # --no-save: nur fuer diesen Lauf, package.json und Lockdatei bleiben unberuehrt.
+      - name: Playwright und Chromium fuer die Browsertests installieren
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      # Wegwerfkonto fuer den Layouttest; Zugang landet in $GITHUB_ENV (Passwort maskiert).
+      - name: Testkonto fuer den Layouttest anlegen
+        run: node scripts/testkonto.mjs anlegen
+
+      - name: Vertragstests (Supabase, eigene Wegwerfkonten)
+        run: npm test
+
+      - name: Update-Test des Service Workers
+        run: node test/layout/sw-update.layout.js
+
+      - name: Layouttest der Spielansicht
+        run: node test/layout/feld.layout.js
+
+      # always(): auch nach einem roten Test das Konto wieder entfernen.
+      - name: Testkonto loeschen
+        if: always()
+        run: node scripts/testkonto.mjs loeschen

@@ -320,7 +320,7 @@ function renderKeeperKarten(data) {
 function zoneLabel(typ) {
     for (const key in window.Store.UNTERAKTIONEN) {
         const found = window.Store.UNTERAKTIONEN[key].find(u => u.typ === typ);
-        if (found) return found.label;
+        if (found) return found.anzeige || window.Store.ohneEmoji(found.label);
     }
     return typ;
 }
@@ -335,7 +335,7 @@ function renderDetailKarten(data) {
         gezeigt++;
         html += '<section class="karte stats-karte"><div class="stats-kopf"><h4 class="stats-name"><span class="stats-nr">#'
             + esc(p.nummer) + '</span> ' + esc(p.name) + '</h4></div><dl class="stats-zahlen">';
-        vorhanden.forEach(t => { html += zahl(t.replace(/_/g, ' '), p.aktionen[t]); });
+        vorhanden.forEach(t => { html += zahl(window.Store.aktionsName(t), p.aktionen[t]); });
         html += '</dl></section>';
     });
     if (!gezeigt) html += '<p class="stats-empty">Noch keine Aktionen erfasst.</p>';
@@ -468,6 +468,10 @@ function buildCsv(spieler, aktionen) {
 
         const assistPlayer = a.assistId ? spieler.find(p => p.id === a.assistId) : null;
         const keeper = a.torwartId ? spieler.find(p => p.id === a.torwartId) : null;
+        // Lesbar statt "Wurf" / "WurfTor Aussen": Aktion und Detail getrennt, ohne Emoji
+        const aktionName = window.Store.aktionsName(String(a.typ || '').split('_')[0], a.label);
+        const voll = window.Store.aktionsName(a.typ, a.label);
+        const detail = voll.indexOf(aktionName + ' (') === 0 ? voll.slice(aktionName.length + 2, -1) : '';
 
         csv += csvRow([
             a.halbzeit,
@@ -475,8 +479,8 @@ function buildCsv(spieler, aktionen) {
             `${homeGoals}:${guestGoals}`,
             pNum,
             pName,
-            a.category,
-            a.label,
+            aktionName,
+            detail,
             assistPlayer ? assistPlayer.name : '',
             keeper ? `#${keeper.nummer} ${keeper.name}` : ''
         ]);

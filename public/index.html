@@ -297,6 +297,15 @@
                     </div>
                     <p id="start-ticker-info" class="feld-hinweis"></p>
 
+                    <span class="feld-label" id="start-vibration-label">Rückmeldung</span>
+                    <div class="schalter-zeile">
+                        <label class="schalter">
+                            <input type="checkbox" id="start-vibration" role="switch" checked>
+                            <span class="schalter-spur" aria-hidden="true"></span>
+                            <span class="schalter-text">Vibration beim Erfassen</span>
+                        </label>
+                    </div>
+
                     <p id="start-fehler" class="formfehler" role="alert" hidden></p>
                     <button type="button" class="btn btn-primary btn-block" id="start-los" onclick="window.Start.starten()">Spiel starten</button>
                 </form>

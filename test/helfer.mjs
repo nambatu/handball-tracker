@@ -1,24 +1,62 @@
 // Gemeinsame Hilfen fuer die Vertragstests gegen das echte Supabase-Backend.
 //
-// Zugangsdaten kommen NUR aus Umgebungsvariablen (das Repo ist oeffentlich):
-//   HT_SUPABASE_URL, HT_SUPABASE_KEY (publishable key),
-//   HT_TEST_USER_A, HT_TEST_PASS_A, HT_TEST_USER_B, HT_TEST_PASS_B
-// Aufruf z.B.: node --env-file=<datei> --test --test-concurrency=1 test/
+// Zwei Betriebsarten:
+//   1. Feste Testkonten: HT_TEST_USER_A, HT_TEST_PASS_A, HT_TEST_USER_B,
+//      HT_TEST_PASS_B sind gesetzt -> genau wie frueher, nichts wird angelegt.
+//   2. Wegwerfkonten (ohne diese Variablen): zwei frische Konten
+//      "vt_<zufall>_a/_b" ueber die offene Registrierung, am Ende per
+//      rpc/konto_loeschen wieder geloescht. Das sind genau 2 Aufrufe der
+//      Registrierung (Limit: 5 je Stunde und Adresse).
+//      `npm test` legt die Konten EINMAL fuer alle Dateien an
+//      (scripts/testlauf.mjs, setzt HT_TEST_WEGWERF=1); startet man eine
+//      Datei allein, legt dieses Modul sie selbst an und raeumt auf.
+//
+// HT_SUPABASE_URL / HT_SUPABASE_KEY sind optional (Vorgabe: die oeffentlichen Werte).
+// Aufruf z.B.: node --test --test-concurrency=1 test/*.test.mjs
+
+import { after } from 'node:test';
+import { URL_BASIS, KEY, DOMAIN, registrieren, loeschen } from './konten.mjs';
+
+export { URL_BASIS, KEY, DOMAIN };
 
 const E = process.env;
-export const URL_BASIS = (E.HT_SUPABASE_URL || '').replace(/\/+$/, '');
-export const KEY = E.HT_SUPABASE_KEY || '';
+const ZUGANG = ['HT_TEST_USER_A', 'HT_TEST_PASS_A', 'HT_TEST_USER_B', 'HT_TEST_PASS_B']
+    .every(function (n) { return !!E[n]; });
+// Setzt der Starter (scripts/testlauf.mjs), wenn die Zugaenge in der Umgebung
+// seine frisch angelegten Wegwerfkonten sind und KEINE festen Testkonten.
+const VOM_STARTER = ZUGANG && E.HT_TEST_WEGWERF === '1';
+const FEST = ZUGANG && !VOM_STARTER;
 
-const fehlend = ['HT_SUPABASE_URL', 'HT_SUPABASE_KEY', 'HT_TEST_USER_A', 'HT_TEST_PASS_A',
-    'HT_TEST_USER_B', 'HT_TEST_PASS_B'].filter(function (n) { return !E[n]; });
+// Wegwerfmodus: Konten kommen vom Starter (npm test) oder werden hier angelegt.
+// Der Wert entscheidet auch, ob der Registrierungstest laufen darf (siehe Test).
+export const WEGWERF = !FEST;
 
-// Wenn etwas fehlt, ueberspringen die Tests mit dieser Meldung (statt zu scheitern).
-export const SKIP = fehlend.length
-    ? 'Uebersprungen: Umgebungsvariablen fehlen (' + fehlend.join(', ') +
-      '). Siehe test/helfer.mjs fuer die Liste.'
-    : false;
+let konten;
+if (ZUGANG) {
+    // Feste Testkonten ODER die Wegwerfkonten des Starters (der sie auch loescht).
+    konten = {
+        A: { user: E.HT_TEST_USER_A, pass: E.HT_TEST_PASS_A },
+        B: { user: E.HT_TEST_USER_B, pass: E.HT_TEST_PASS_B }
+    };
+} else {
+    // Datei einzeln gestartet: zwei frische Konten anlegen (2 Registrierungsaufrufe).
+    const a = await registrieren('a');
+    const b = await registrieren('b');
+    konten = { A: a, B: b };
+    // Globales Aufraeumen: laeuft am Ende dieser Testdatei.
+    after(async function () {
+        await loeschen(a.user, a.pass);
+        await loeschen(b.user, b.pass);
+    });
+}
 
-export const DOMAIN = '@tracker.langschwerts.de';
+// Nur wenn wirklich Zugangsdaten fehlen, ueberspringen (kommt nur noch bei
+// kaputter Einrichtung vor; die Wegwerfkonten fuellen sie sonst).
+export const SKIP = false;
+
+// true, wenn die Konten in DIESEM Lauf frisch angelegt wurden. Dann ist die
+// Registrierung schon 2x benutzt, ein dritter Aufruf waere unnoetiges Risiko.
+export const FRISCHE_KONTEN = WEGWERF;
 
 // Fetch mit Zeitlimit, damit ein haengendes Backend den Lauf nicht blockiert.
 async function holen(url, opts) {
@@ -38,8 +76,11 @@ export async function anmelden(user, pass) {
     return { token: j.access_token, userId: j.user.id, user: user };
 }
 
-export const anmeldenA = function () { return anmelden(E.HT_TEST_USER_A, E.HT_TEST_PASS_A); };
-export const anmeldenB = function () { return anmelden(E.HT_TEST_USER_B, E.HT_TEST_PASS_B); };
+export const anmeldenA = function () { return anmelden(konten.A.user, konten.A.pass); };
+export const anmeldenB = function () { return anmelden(konten.B.user, konten.B.pass); };
+
+// Zugangsdaten von Konto B fuer Tests, die es bewusst loeschen (nur Wegwerfmodus).
+export const zugangB = function () { return konten.B; };
 
 // Allgemeiner Aufruf. sitzung = null -> nur apikey (anonym).
 // body: Objekt (wird als JSON gesendet) ODER {roh: Buffer/String} fuer Dateien.

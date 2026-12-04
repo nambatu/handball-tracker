@@ -9,7 +9,8 @@
     "restore": "./scripts/restore.sh",
     "import:supabase": "node scripts/supabase_import.js",
     "test:layout": "node test/layout/feld.layout.js",
-    "test": "node --test --test-concurrency=1 test/*.test.mjs"
+    "test:sw": "node test/layout/sw-update.layout.js",
+    "test": "node scripts/testlauf.mjs"
   },
   "engines": {
     "node": ">=20"

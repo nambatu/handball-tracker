@@ -94,21 +94,29 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 
 ## 3. Betrieb und Sicherheit
 
-- [ ] 3.1 Vertragstests legen eigene Wegwerfkonten an und loeschen sie
-      danach; danach Testkonten test_a, test_b, Probe-Konto, Import-Probe
-      entfernen. (M) (Julian: einmal SQL im Dashboard bestaetigen)
-- [ ] 3.2 Datensicherung: GitHub Action, die einmal pro Nacht alle Tabellen
-      als JSON exportiert und als Artefakt (30 Tage) ablegt. (M)
-      (Julian: Service-Key als Repository-Secret hinterlegen)
-- [ ] 3.3 Tests in GitHub Actions bei jedem Push nach main (Layouttest +
-      Vertragstests). (M) (Julian: Testkonto-Zugang als Secrets)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.1 Vertragstests legen eigene Wegwerfkonten an und loeschen sie
+      danach (Migration 0005 `konto_loeschen`, `test/konten.mjs`, Starter
+      `scripts/testlauf.mjs`; 2 Registrierungen je Lauf). Noch offen: die alten
+      Testkonten test_a, test_b, Probe-Konto, Import-Probe von Hand entfernen
+      (`select public.konto_loeschen()` geht nur fuer das eigene Konto - im
+      SQL-Editor stattdessen `delete from auth.users where id in (...)`). (M)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.2 Datensicherung: `.github/workflows/sicherung.yml` +
+      `scripts/sicherung.mjs`, nachts als verschluesseltes Artefakt (30 Tage,
+      Repo ist oeffentlich). Gegen eine Attrappe getestet, nicht gegen das echte
+      Projekt. (Julian: Secret `SUPABASE_SERVICE_ROLE_KEY` noch eintragen, siehe
+      `docs/BETRIEB.md`) (M)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.3 `.github/workflows/tests.yml`: Vertragstests, Update-Test des
+      Service Workers und Layouttest bei jedem Push nach main, alles mit
+      Wegwerfkonten, keine Secrets noetig (`scripts/testkonto.mjs`). Die Action
+      selbst ist noch nie auf GitHub gelaufen. (M)
 - [ ] 3.4 Supabase-Hinweise (Advisors) pruefen und abarbeiten, Ergebnis als
       Migration. (S)
-- [ ] 3.6 Update-Test fuer den Service Worker in die Tests aufnehmen: alte
-      Fassung laden, neue ausliefern, EIN Neuladen muss nur neue Dateien
-      zeigen (Fehler vom 13.11.: weisser Bildschirm am Handy). (S)
-- [ ] 3.5 Avatar-Bilder, die in keinem Spielstand, Team oder Archiv mehr
-      vorkommen, regelmaessig loeschen (Speicherplatz Free-Plan). (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.6 `test/layout/sw-update.layout.js`: v1 laden, v2 ausliefern, EIN
+      Neuladen zeigt v2-CSS und v2-JS, danach offline noch v2. Faellt mit dem
+      alten `ignoreSearch`-Verhalten durch (geprueft). (S)
+- [x] 05.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 3.5 Teil von `scripts/sicherung.mjs` (nur mit `AVATARE_AUFRAEUMEN=ja`,
+      im Workflow gesetzt): unverwiesene Avatare aelter als 7 Tage werden nach der
+      Sicherung geloescht. Nur gegen die Attrappe getestet. (S)
 
 ## 4. Ticker auf Supabase (HANDOVER.md Schritte 4 und 5)
 
