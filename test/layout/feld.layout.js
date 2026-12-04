@@ -756,6 +756,65 @@ async function laufViewport(browser, base, vp) {
                 if (kopf.emoji) melde(e, 9, 'f', 'Verlauf: Emoji im Text');
                 if (kopf.titelMitte > 24) melde(e, 2, 'f', 'Verlauf: Titel nicht mittig (' + Math.round(kopf.titelMitte) + ' px daneben)');
             }
+
+            // (f-nachtrag) Aktion nachtragen: Zeit, Spieler, Aktion, Unteraktion
+            const nachtragVorher = await page.evaluate(function () { return window.Store.loadActions().length; });
+            await page.locator('#history-view .vollbild-aktion button', { hasText: 'Nachtragen' }).tap({ timeout: 3000 });
+            await page.waitForSelector('.sheet .sheet-panel #nachtrag-zeit', { state: 'visible', timeout: 3000 });
+            await sleep(200);
+            await messe(page, e, vp, 'f-nachtrag-zeit', { schrift: false });
+            await foto(page, vp, 'nachtrag-zeit');
+            // Falsche Eingabe: Hinweis, kein Weiterkommen
+            await page.fill('#nachtrag-zeit', 'abc');
+            await page.locator('.sheet-panel button', { hasText: /^Weiter$/ }).tap({ timeout: 3000 });
+            await sleep(150);
+            const hinw = await page.evaluate(function () { return (document.getElementById('nachtrag-meldung') || {}).textContent || ''; });
+            if (hinw.indexOf('mm:ss') < 0) melde(e, 9, 'f-nachtrag', 'Keine Fehlermeldung bei falscher Zeit: "' + hinw + '"');
+            await page.fill('#nachtrag-zeit', '03:07');
+            await page.locator('.sheet-panel button', { hasText: /^Weiter$/ }).tap({ timeout: 3000 });
+            await page.waitForSelector('.sheet-panel .kader-zeile', { state: 'visible', timeout: 3000 });
+            await sleep(200);
+            await messe(page, e, vp, 'f-nachtrag-spieler', { schrift: false });
+            await foto(page, vp, 'nachtrag-spieler');
+            await page.locator('.sheet-panel .kader-zeile').first().tap({ timeout: 3000 });
+            await page.locator('.sheet-panel button', { hasText: /^Wurf mit Tor$/ }).waitFor({ state: 'visible', timeout: 3000 });
+            await sleep(200);
+            await messe(page, e, vp, 'f-nachtrag-aktion', { schrift: false });
+            await foto(page, vp, 'nachtrag-aktion');
+            await page.locator('.sheet-panel button', { hasText: /^Wurf mit Tor$/ }).tap({ timeout: 3000 });
+            await page.locator('.sheet-panel button', { hasText: /^Kreis$/ }).waitFor({ state: 'visible', timeout: 3000 });
+            await sleep(200);
+            await messe(page, e, vp, 'f-nachtrag-unter', { schrift: false });
+            await page.locator('.sheet-panel button', { hasText: /^Kreis$/ }).tap({ timeout: 3000 });
+            await sleep(400);
+            const nt = await page.evaluate(function () {
+                const a = window.Store.loadActions();
+                const n = a.find(function (x) { return x.nachgetragen; });
+                const idx = n ? a.indexOf(n) : -1;
+                const zeilen = Array.from(document.querySelectorAll('#history-view-liste .history-time')).map(function (x) { return x.textContent.trim(); });
+                return {
+                    anzahl: a.length, n: n || null, idx: idx,
+                    sortiert: a.every(function (x, i) { return i === 0 || (a[i - 1].spielzeit || 0) <= (x.spielzeit || 0); }),
+                    zeilen: zeilen, blattOffen: !!document.querySelector('.sheet .sheet-panel #nachtrag-zeit, .sheet .kader-zeile'),
+                    heim: n ? !window.Store.istGast(window.Store.getSPIELER().find(function (p) { return p.id === n.spielerId; })) : null
+                };
+            });
+            if (nt.anzahl !== nachtragVorher + 1 || !nt.n) melde(e, 9, 'f-nachtrag', 'Aktion nicht gespeichert (' + nt.anzahl + ' statt ' + (nachtragVorher + 1) + ')');
+            else {
+                if (nt.n.spielzeit !== 187) melde(e, 9, 'f-nachtrag', 'Spielzeit ' + nt.n.spielzeit + ' statt 187');
+                if (nt.n.typ !== 'WurfTor_Kreis') melde(e, 9, 'f-nachtrag', 'Typ "' + nt.n.typ + '"');
+                if (nt.n.halbzeit !== 1) melde(e, 9, 'f-nachtrag', 'Halbzeit ' + nt.n.halbzeit);
+                if (nt.zeilen.indexOf('03:07') < 0) melde(e, 9, 'f-nachtrag', 'Nicht im Verlauf sichtbar');
+            }
+            if (!nt.sortiert) melde(e, 9, 'f-nachtrag', 'Aktionen nicht nach Spielzeit sortiert');
+            if (nt.blattOffen) melde(e, 9, 'f-nachtrag', 'Blatt blieb nach dem Speichern offen');
+            await messe(page, e, vp, 'f-nachtrag-fertig', { schrift: false });
+            // Aufraeumen: nachgetragene Aktion wieder entfernen
+            await page.evaluate(function () {
+                const a = window.Store.loadActions().filter(function (x) { return !x.nachgetragen; });
+                window.Store.saveActions(a);
+                window.UI.renderHistory();
+            });
             await schliesseOverlay(page, e, 'verlauf', 'f');
 
             // Baukasten: Bestaetigungsblatt (Abbrechen -> false, Knopf -> true)

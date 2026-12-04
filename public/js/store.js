@@ -148,6 +148,41 @@ function erfasseAktion(player, actionType, actionLabel, category, assistId) {
     return { ok: true, aktion: aktion };
 }
 
+/**
+ * Aktion NACHTRAEGLICH fuer einen bestimmten Spielzeit-Zeitpunkt anlegen
+ * (vergessen oder erst spaeter bemerkt). Die Uhr spielt hier keine Rolle:
+ * wie Korrigieren und Loeschen geht das jederzeit, auch nach dem Abpfiff.
+ * Die Aktion wird nach Spielzeit einsortiert, nicht ans Ende gehaengt.
+ * @param {number} spielzeit Sekunden seit Anpfiff (fortlaufend ueber beide Halbzeiten)
+ * @param {number} halbzeitSekunden Laenge einer Halbzeit (entscheidet 1./2. Halbzeit)
+ */
+function erfasseNachtrag(player, actionType, actionLabel, category, spielzeit, halbzeitSekunden) {
+    const aktionen = loadActions();
+    let id = Date.now();
+    while (aktionen.some(function (a) { return String(a.id) === String(id); })) id++;
+    const torwartId = isGoalkeeper(player) ? player.id : getActiveGoalkeeperId();
+    const aktion = {
+        id: id,
+        spielId: "current_match",
+        spielerId: player.id,
+        assistId: undefined,
+        torwartId: torwartId,
+        typ: actionType,
+        label: actionLabel,
+        category: category || "Unbekannt",
+        halbzeit: spielzeit > halbzeitSekunden ? 2 : 1,
+        spielzeit: spielzeit,
+        timestamp: id,
+        nachgetragen: true
+    };
+    // Hinter die letzte Aktion mit gleicher oder frueherer Spielzeit
+    let pos = aktionen.length;
+    while (pos > 0 && (aktionen[pos - 1].spielzeit || 0) > spielzeit) pos--;
+    aktionen.splice(pos, 0, aktion);
+    saveActions(aktionen);
+    return { ok: true, aktion: aktion };
+}
+
 // ---------------------------------------------------------------
 // Marken (Zeitmarken, Auszeiten)
 // ---------------------------------------------------------------
@@ -762,6 +797,7 @@ window.Store = {
     loadActions,
     saveActions,
     erfasseAktion,
+    erfasseNachtrag,
     getMarken,
     addMarke,
     removeMarke,

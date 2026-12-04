@@ -660,10 +660,11 @@ function buildHistoryInto(container, limit) {
         return;
     }
 
-    const eintraege = aktionen.map(function (a) { return { t: a.timestamp || 0, aktion: a }; })
-        .concat(auszeiten.map(function (m) { return { t: m.timestamp || 0, marke: m }; }));
-    // Array.sort ist stabil: gleichzeitige Eintraege behalten ihre Reihenfolge
-    eintraege.sort(function (a, b) { return a.t - b.t; });
+    const eintraege = aktionen.map(function (a) { return { z: a.spielzeit || 0, t: a.timestamp || 0, aktion: a }; })
+        .concat(auszeiten.map(function (m) { return { z: m.spielzeit || 0, t: m.timestamp || 0, marke: m }; }));
+    // Nach Spielzeit, bei gleicher Zeit nach Erfassung: so landet eine
+    // nachgetragene Aktion an ihrer Stelle im Spiel, nicht ganz oben.
+    eintraege.sort(function (a, b) { return (a.z - b.z) || (a.t - b.t); });
 
     eintraege.reverse().slice(0, limit || 25).forEach(item => {
         if (item.marke) {
@@ -758,7 +759,8 @@ function openHistoryView() {
     const inhalt = Vollbild.oeffne({
         id: 'history-view',
         titel: 'Verlauf',
-        hinweis: 'Eintrag antippen, um ihn zu korrigieren oder zu löschen.'
+        hinweis: 'Eintrag antippen, um ihn zu korrigieren oder zu löschen.',
+        aktion: { text: 'Nachtragen', onClick: function () { nachtragBlatt(); } }
     });
     let liste = document.getElementById('history-view-liste');
     if (!liste) {
@@ -768,6 +770,112 @@ function openHistoryView() {
         inhalt.appendChild(liste);
     }
     buildHistoryInto(liste, 200);
+}
+
+// ===================================================================
+// AKTION NACHTRAGEN (fuer eine bestimmte Spielzeit)
+// ===================================================================
+// Vergessene Aktion spaeter eintragen: Zeit, Spieler, Aktion waehlen.
+// Ein Blatt, das Schritt fuer Schritt umgebaut wird (kein neues Overlay).
+
+function nachtragBlatt() {
+    const daten = { sek: null, spieler: null, haupt: null };
+    const st = window.Timer ? window.Timer.getTimerState() : { halbzeitSekunden: 1800, spielzeitSekunden: 0 };
+    const hz = st.halbzeitSekunden || 1800;
+    const maxSek = Math.max(2 * hz, st.spielzeitSekunden || 0);
+
+    blatt('Aktion nachtragen', function (panel, zu) {
+        function leere(titel) {
+            // Kopfzeile mit dem Schliessen-Knopf bleibt stehen
+            Array.from(panel.children).slice(1).forEach(function (n) { n.remove(); });
+            panel.appendChild(bauEl('p', 'sheet-text', titel));
+        }
+
+        function schrittZeit(fehler) {
+            leere('Zu welcher Spielzeit ist es passiert?');
+            const label = bauEl('label', 'feld-label', 'Spielzeit (mm:ss)');
+            label.setAttribute('for', 'nachtrag-zeit');
+            const input = bauEl('input', 'feld');
+            input.type = 'text';
+            input.id = 'nachtrag-zeit';
+            input.setAttribute('inputmode', 'numeric');
+            input.placeholder = 'z. B. 23:40';
+            input.size = 6;
+            if (daten.sek !== null) input.value = window.Timer.formatTime(daten.sek);
+            const meldung = bauEl('p', 'sheet-text', fehler || ('Die 2. Halbzeit beginnt bei ' + window.Timer.formatTime(hz) + '.'));
+            meldung.id = 'nachtrag-meldung';
+            const weiter = function () {
+                const sek = parseTimeInput(input.value);
+                if (sek === null) { schrittZeit('Bitte im Format mm:ss eingeben, z. B. 23:40.'); return; }
+                if (sek > maxSek) { schrittZeit('Das ist nach dem Spielende (' + window.Timer.formatTime(maxSek) + ').'); return; }
+                daten.sek = sek;
+                schrittSpieler();
+            };
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); weiter(); } });
+            panel.appendChild(label);
+            panel.appendChild(input);
+            panel.appendChild(meldung);
+            panel.appendChild(bauKnopf('Weiter', 'btn-primary btn-block', weiter));
+        }
+
+        function schrittSpieler() {
+            leere(window.Timer.formatTime(daten.sek) + ' - Wer hat es gemacht?');
+            window.Store.getSPIELER().slice().sort(function (a, b) {
+                return (window.Store.istGast(a) ? 1 : 0) - (window.Store.istGast(b) ? 1 : 0) || a.nummer - b.nummer;
+            }).forEach(function (p) {
+                const knopf = bauEl('button', 'kader-zeile');
+                knopf.type = 'button';
+                const text = bauEl('span', 'kader-text');
+                text.appendChild(bauEl('span', 'kader-name', '#' + p.nummer + ' ' + p.name));
+                if (window.Store.istGast(p)) text.appendChild(bauEl('span', 'kader-zusatz', 'Gegner'));
+                knopf.appendChild(text);
+                knopf.addEventListener('click', function () { daten.spieler = p; schrittAktion(); });
+                panel.appendChild(knopf);
+            });
+            panel.appendChild(bauKnopf('Zurück', 'btn-block', function () { schrittZeit(); }));
+        }
+
+        function schrittAktion() {
+            const p = daten.spieler;
+            leere(window.Timer.formatTime(daten.sek) + ' · #' + p.nummer + ' ' + p.name + ' - Was ist passiert?');
+            getAvailableActionsForPlayer(p.id).forEach(function (a) {
+                panel.appendChild(bauKnopf(a.anzeige || ohneEmoji(a.label), 'btn-gross btn-block', function () {
+                    if (window.Store.UNTERAKTIONEN[a.category]) { daten.haupt = a; schrittUnter(); }
+                    else speichere(a, null);
+                }));
+            });
+            panel.appendChild(bauKnopf('Zurück', 'btn-block', function () { schrittSpieler(); }));
+        }
+
+        function schrittUnter() {
+            const a = daten.haupt;
+            leere((a.anzeige || ohneEmoji(a.label)) + ' - Genauer?');
+            window.Store.UNTERAKTIONEN[a.category].forEach(function (u) {
+                panel.appendChild(bauKnopf(u.anzeige || ohneEmoji(u.label), 'btn-gross btn-block', function () { speichere(a, u); }));
+            });
+            panel.appendChild(bauKnopf('Zurück', 'btn-block', function () { schrittAktion(); }));
+        }
+
+        function speichere(haupt, unter) {
+            const p = daten.spieler;
+            // Gleiche Schreibweise wie am Feld (selectAction), damit Statistik und Bericht es erkennen
+            const typ = unter ? haupt.typ + '_' + unter.typ : haupt.typ;
+            const label = unter ? haupt.label + ' (' + unter.label + ')' : haupt.label;
+            const r = window.Store.erfasseNachtrag(p, typ, label, haupt.category, daten.sek, hz);
+            zu();
+            updateActionCount();
+            renderHistory();
+            updateScoreboard();
+            if (window.Toast) {
+                window.Toast('Nachgetragen: ' + window.Timer.formatTime(daten.sek) + ' #' + p.nummer + ' ' + ohneEmoji(label), {
+                    type: 'success', duration: 6000, actionLabel: 'Rückgängig',
+                    onAction: function () { removeActionById(r.aktion.id, false); }
+                });
+            }
+        }
+
+        schrittZeit();
+    });
 }
 
 function closeHistoryView() {
