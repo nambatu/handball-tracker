@@ -691,6 +691,13 @@ async function endGame(opt) {
 
     const spieler = window.Store.getSPIELER();
     const aktionen = window.Store.loadActions();
+    // Auszeiten liegen als Marken neben den Aktionen und wuerden mit dem
+    // Zuruecksetzen verschwinden; deshalb jetzt als eigene Liste mitgeben.
+    const auszeiten = window.Store.getMarken().filter(function (m) {
+        return m && m.art === 'auszeit';
+    }).map(function (m) {
+        return { team: m.team, halbzeit: m.halbzeit, spielzeit: m.spielzeit, timestamp: m.timestamp };
+    });
     // Vor dem Zuruecksetzen merken: reset() leert den Namen mit dem Rest.
     const spielName = window.Store.getSpielName ? window.Store.getSpielName() : null;
 
@@ -706,7 +713,7 @@ async function endGame(opt) {
         const res = await fetch('/api/archive', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(Object.assign({ spieler, aktionen }, window.Store.getTeamNames
+            body: JSON.stringify(Object.assign({ spieler, aktionen, auszeiten }, window.Store.getTeamNames
                 ? { teamHeim: window.Store.getTeamNames().heim, teamGast: window.Store.getTeamNames().gast }
                 : {}))
         });

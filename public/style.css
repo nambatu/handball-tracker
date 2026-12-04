@@ -1926,3 +1926,7 @@ body.is-dragging-player .court-player-node { pointer-events: none; }
 .stats-zahl dd.q-good { color: #5cc79a; font-weight: 700; }
 .stats-zahl dd.q-mid  { color: #e8b04f; font-weight: 700; }
 .stats-zahl dd.q-low  { color: #ee7a7e; font-weight: 700; }
+
+/* Spielbericht: Auszeiten (Liste ohne Spielstand-Spalte) */
+.rep-auszeiten .rep-goals li { grid-template-columns: 42px 1fr; }
+.rep-auszeiten .rep-goal-who, .rep-auszeiten .rep-goal-det { grid-column: 2; }

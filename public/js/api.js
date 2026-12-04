@@ -313,6 +313,8 @@
             const data = {
                 spieler: b.spieler,
                 aktionen: b.aktionen,
+                // Auszeiten (Marken des Spiels); aeltere Clients senden das Feld nicht
+                auszeiten: Array.isArray(b.auszeiten) ? b.auszeiten : [],
                 teamHeim: b.teamHeim || null,
                 teamGast: b.teamGast || null,
                 archivedAt: new Date().toISOString()

@@ -69,7 +69,8 @@
     // springt im Moment des Tores, deshalb Stufen und keine Diagonalen:
     // dazwischen stand es tatsaechlich unveraendert.
 
-    function chartScoreProgress(aktionen, spieler, names) {
+    function chartScoreProgress(aktionen, spieler, names, auszeiten) {
+        auszeiten = auszeiten || [];
         const goals = aktionen
             .filter(a => a.typ && a.typ.includes('WurfTor'))
             .sort((a, b) => (a.spielzeit || 0) - (b.spielzeit || 0));
@@ -88,7 +89,8 @@
         const padL = 40, padR = 46, padT = 14, padB = 34;
         const plotW = W - padL - padR, plotH = H - padT - padB;
 
-        const maxT = Math.max(pts[pts.length - 1].t, 60);
+        const maxT = Math.max(pts[pts.length - 1].t, 60,
+            auszeiten.reduce((m, z) => Math.max(m, z.spielzeit || 0), 0));
         const maxY = niceCeil(Math.max(h, g, 1));
 
         const x = t => padL + (t / maxT) * plotW;
@@ -120,6 +122,16 @@
             xticks += `<text x="${x(t).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="${C.muted}" style="font-variant-numeric:tabular-nums">${Math.round(t / 60)}'</text>`;
         }
 
+        // Auszeiten als kurze Striche auf der Zeitachse, in der Farbe des Teams
+        let azMarken = '';
+        auszeiten.forEach(z => {
+            const ax = x(Math.min(z.spielzeit || 0, maxT)).toFixed(1);
+            azMarken += `<line x1="${ax}" y1="${padT + plotH - 10}" x2="${ax}" y2="${padT + plotH}" stroke="${z.team === 'gast' ? C.gast : C.heim}" stroke-width="3" stroke-linecap="round"/>`;
+        });
+        const azLegende = auszeiten.length
+            ? '<span class="rep-key"><span class="rep-swatch" style="background:' + C.axis + '"></span>Auszeit (Strich an der Zeitachse)</span>'
+            : '';
+
         // Endpunkte: Marker mit 2px Ring in Flaechenfarbe, damit sie sich
         // auch dort abheben, wo die beiden Linien uebereinanderliegen.
         const endH = { x: x(maxT), y: y(h) };
@@ -132,11 +144,13 @@
   <div class="rep-legend">
     <span class="rep-key"><span class="rep-swatch" style="background:${C.heim}"></span>${esc(names.heim)}</span>
     <span class="rep-key"><span class="rep-swatch" style="background:${C.gast}"></span>${esc(names.gast)}</span>
+    ${azLegende}
   </div>
   <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Spielstandverlauf über die Spielzeit" class="rep-svg">
     ${grid}
     <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="${C.axis}" stroke-width="1"/>
     ${xticks}
+    ${azMarken}
     <path d="${stepPath('g')}" fill="none" stroke="${C.gast}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="${stepPath('h')}" fill="none" stroke="${C.heim}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${endG.x.toFixed(1)}" cy="${endG.y.toFixed(1)}" r="4.5" fill="${C.gast}" stroke="${C.surface}" stroke-width="2"/>
@@ -310,6 +324,11 @@
             if (gast) hz[half].gast++; else hz[half].heim++;
         });
 
+        // Auszeiten: aeltere Archivspiele haben das Feld nicht
+        const auszeiten = (Array.isArray(meta.auszeiten) ? meta.auszeiten : [])
+            .filter(z => z && (z.team === 'heim' || z.team === 'gast'))
+            .sort((a, b) => (a.spielzeit || 0) - (b.spielzeit || 0));
+
         const dauer = aktionen.length
             ? Math.max(...aktionen.map(a => a.spielzeit || 0))
             : (meta.spielzeit || 0);
@@ -318,13 +337,14 @@
 <div class="rep-sheet">
   ${reportHead(names, heimTore, gastTore, hz, dauer, meta)}
   ${reportKpis(stats, heimTore, gastTore)}
-  ${chartScoreProgress(aktionen, spieler, names)}
+  ${chartScoreProgress(aktionen, spieler, names, auszeiten)}
   ${reportPlayerTable(stats)}
   ${chartGoalsPerPlayer(stats)}
   ${reportKeepers(stats)}
   ${chartShotsByZone(stats)}
   ${reportHalves(hz, aktionen, spieler)}
   ${reportDiscipline(stats)}
+  ${reportTimeouts(auszeiten, names)}
   ${reportGoalSequence(aktionen, spieler, names)}
   ${reportGlossary()}
   <p class="rep-foot">Erstellt am ${new Date().toLocaleDateString('de-AT')} um ${new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })} · Handball Tracker</p>
@@ -528,6 +548,20 @@
 </section>`;
     }
 
+    function reportTimeouts(auszeiten, names) {
+        if (!auszeiten.length) return '';
+        const items = auszeiten.map(z => `<li class="${z.team === 'gast' ? 'rep-goal-gast' : 'rep-goal-heim'}">
+      <span class="rep-goal-time">${mmss(z.spielzeit)}</span>
+      <span class="rep-goal-who">${esc(z.team === 'gast' ? names.gast : names.heim)}</span>
+      <span class="rep-goal-det">${z.halbzeit === 2 ? '2. Halbzeit' : '1. Halbzeit'}</span>
+    </li>`).join('');
+        return `
+<section class="rep-block rep-break rep-auszeiten">
+  <h2>Auszeiten</h2>
+  <ol class="rep-goals">${items}</ol>
+</section>`;
+    }
+
     function reportGoalSequence(aktionen, spieler, names) {
         const goals = aktionen
             .filter(a => a.typ && a.typ.includes('WurfTor'))
@@ -612,7 +646,10 @@
             return;
         }
         zurueckZumArchiv = false;
-        showReport(window.Store.getSPIELER(), aktionen, { names: window.Store.getTeamNames() });
+        showReport(window.Store.getSPIELER(), aktionen, {
+            names: window.Store.getTeamNames(),
+            auszeiten: window.Store.getMarken().filter(m => m && m.art === 'auszeit')
+        });
     }
 
     let zurueckZumArchiv = false;
@@ -636,6 +673,7 @@
                     heim: data.teamHeim || 'HEIM',
                     gast: data.teamGast || 'GAST'
                 },
+                auszeiten: data.auszeiten,
                 datum: m ? m[1] : null
             });
         } catch (e) {
