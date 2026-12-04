@@ -535,7 +535,11 @@ function archivKarte(a) {
     karte.type = 'button';
     const text = U.bauEl('span', 'kader-text');
     text.appendChild(U.bauEl('span', 'kader-name', a.label || paarung || datum));
-    const zusatz = [a.label ? paarung : null, datum,
+    // Endergebnis kommt aus der Archivliste (Migration 0004). Fehlt es
+    // (alter Server auf dem Pi), steht die Karte eben ohne Ergebnis da.
+    const ergebnis = (typeof a.toreHeim === 'number' && typeof a.toreGast === 'number')
+        ? a.toreHeim + ':' + a.toreGast : null;
+    const zusatz = [ergebnis, a.label ? paarung : null, datum,
                     a.aktionen !== null && a.aktionen !== undefined ? a.aktionen + ' Aktionen' : null]
                    .filter(Boolean).join(' · ');
     text.appendChild(U.bauEl('span', 'kader-zusatz', zusatz));

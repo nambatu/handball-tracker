@@ -37,7 +37,7 @@ Jede Ansicht bekommt Pruefungen im Layouttest (alle zehn Groessen).
       Namensblatt, Loeschen ueber Bestaetigungsblatt, kein `prompt/confirm`.
       Layouttest Zustand h (alle zehn Groessen). Nicht umgesetzt: das Ergebnis
       (Tore) auf der Karte, siehe 1.3b. (S)
-- [ ] 1.3b Archiv-Karte mit Endergebnis (z. B. 24:21): braucht eine neue
+- [x] 04.12.2026 (Branch claude/beautiful-hopper-w6ixqf) 1.3b Archiv-Karte mit Endergebnis (z. B. 24:21): braucht eine neue
       Migration `0004` (Sicht `archives_list` um Tore je Mannschaft erweitern;
       Tore zaehlen aus `data->aktionen` mit `typ` WurfTor, Seite wie in
       `stats.js`). (S) (Julian: Migration freigeben)

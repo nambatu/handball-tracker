@@ -50,7 +50,17 @@ describe('Archive und Mannschaften', { skip: SKIP, concurrency: false }, () => {
 
     it('Archive: anlegen, in archives_list sichtbar, Beschriftung aendern, lesen, loeschen', async () => {
         const fn = 'game-2026-11-12T10-00-00-000Z.json';
-        const daten = { teamHeim: 'Heim ' + LAUF, teamGast: 'Gast', aktionen: [{ id: 1 }, { id: 2 }, { id: 3 }], spieler: [] };
+        // Ergebnis (Migration 0004): Tore zaehlen wie im Spielbericht; die
+        // Gegnerseite erkennt die Datenbank am team-Feld oder am Namen "Gegner".
+        const daten = {
+            teamHeim: 'Heim ' + LAUF, teamGast: 'Gast',
+            spieler: [{ id: 'p1', name: 'Anna', team: 'heim' }, { id: 'g', name: 'Gegner' }],
+            aktionen: [
+                { id: 1, spielerId: 'p1', typ: 'WurfTor_Kreis' },
+                { id: 2, spielerId: 'p1', typ: 'WurfOhneTor_Kreis' },
+                { id: 3, spielerId: 'g', typ: 'WurfTor' }
+            ]
+        };
         const ins = await api(A, 'POST', '/rest/v1/archives', { filename: fn, data: daten }, { Prefer: 'return=representation' });
         assert.equal(ins.status, 201, ins.text);
         const l = (await api(A, 'GET', '/rest/v1/archives_list?filename=eq.' + fn)).json;
@@ -58,6 +68,8 @@ describe('Archive und Mannschaften', { skip: SKIP, concurrency: false }, () => {
         assert.equal(l[0].teamHeim, 'Heim ' + LAUF);
         assert.equal(l[0].teamGast, 'Gast');
         assert.equal(l[0].aktionen, 3);
+        assert.equal(l[0].toreHeim, 1, 'Tore Heim');
+        assert.equal(l[0].toreGast, 1, 'Tore Gast');
         assert.ok(l[0].date && !isNaN(Date.parse(l[0].date)), 'date muss ein Zeitstempel sein');
         const pa = await api(A, 'PATCH', '/rest/v1/archives?filename=eq.' + fn, { label: 'Pokalspiel' }, { Prefer: 'return=representation' });
         assert.equal(pa.json.length, 1, pa.text);
