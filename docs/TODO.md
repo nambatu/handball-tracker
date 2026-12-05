@@ -138,12 +138,14 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
 ## 4. Ticker auf Supabase (HANDOVER.md Schritte 4 und 5)
 
 - [x] 04.12.2026 4.1 Plan in Teilaufgaben (Ergebnis unten, 4.1a-4.1g).
-- [ ] 4.1a Migration: Tabellen `ticker_config` (je Benutzer, JSON wie
+- [x] 05.12.2026 (Branch claude/dazzling-heisenberg-y863hn) 4.1a Migration `0007_ticker.sql` (NICHT angewendet, Julian muss freigeben; auf einer Wegwerf-Postgres geprueft: Doppler-Sperre, seq springt nie zurueck, Rechte, Verfall). Urspruenglich: Migration: Tabellen `ticker_config` (je Benutzer, JSON wie
       ticker.json), `ticker_merk` (je Benutzer: gesehene Aktions-/Marken-ids),
       `ticker_outbox` (id, `seq bigint` aus einer SEQUENCE die nie zurueck-
       springt, chat_id, text, erstellt_am, quittiert_am). RLS: Benutzer lesen
       und schreiben nur ihre config; merk und outbox nur ueber Funktionen.
-      Startwert der Sequenz ueber dem letzten seq des Pi waehlen. (S)
+      Startwert der Sequenz ueber dem letzten seq des Pi waehlen. Umgesetzt: Start 1000000;
+      `nachrichten` bleibt ein JSON-Feld (wie im alten Vertrag, statt `text`);
+      `ticker_outbox_aufraeumen()` fuer 4.1b/4.1f. (S)
 - [ ] 4.1b Edge Function `ticker`: nimmt nach jedem erfolgreichen push_state
       den Stand (Aufruf aus api.js, Fehler darf den Push nie scheitern lassen),
       laedt config + merk, ruft die Regeln aus `lib/ticker.js`/`tickerlauf.js`
