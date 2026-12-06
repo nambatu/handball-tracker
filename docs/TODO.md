@@ -144,13 +144,28 @@ Daten fragt im App-Blatt statt mit Browser-Dialogen.
       springt, chat_id, text, erstellt_am, quittiert_am). RLS: Benutzer lesen
       und schreiben nur ihre config; merk und outbox nur ueber Funktionen.
       Startwert der Sequenz ueber dem letzten seq des Pi waehlen. (S)
-- [ ] 4.1b Edge Function `ticker`: nimmt nach jedem erfolgreichen push_state
-      den Stand (Aufruf aus api.js, Fehler darf den Push nie scheitern lassen),
-      laedt config + merk, ruft die Regeln aus `lib/ticker.js`/`tickerlauf.js`
-      (als ES-Modul-Kopie unter supabase/functions/_shared, fs-Zugriffe durch
-      Datenbank ersetzt), schreibt neue Eintraege in die Outbox. Regeln wie
-      heute: max. 120 s alt, nachgetragene Aktionen nie, Marken-id mit spielId,
-      Undo nimmt Wartendes zurueck. (M)
+- [x] 06.12.2026 (Branch claude/dazzling-heisenberg-b7jeu9) 4.1b in Teilaufgaben
+      zerlegt (nur Planung, kein Code). Urspruenglich: Edge Function `ticker`,
+      die nach jedem push_state die Regeln laufen laesst und in die Outbox
+      schreibt. Vorbedingung fuer b2/b3: 4.1a (Migration 0007, Branch
+      claude/dazzling-heisenberg-y863hn) ist gemerged UND von Julian angewendet.
+  - [ ] 4.1b1 Regeln als Modul ohne Node-Abhaengigkeiten: `lib/ticker.js` ist
+        reine Logik (kein `fs`); als ES-Modul nach
+        `supabase/functions/_shared/ticker_regeln.mjs` bringen, am besten per
+        Skript `scripts/teile_ticker.mjs`, das aus `lib/ticker.js` erzeugt, damit
+        es nur EINE Quelle gibt (Test: erzeugte Datei = eingecheckte Datei).
+        Test laedt die Kopie und prueft dieselben Beispiele wie `lib/`. (S)
+  - [ ] 4.1b2 Lauf ohne Dateien: die Entscheidungslogik aus `lib/tickerlauf.js`
+        `lauf()` (max. 120 s alt, nachgetragene nie, Marken-id mit spielId, Undo
+        nimmt Wartendes zurueck) als reine Funktion `lauf({config, merk, state,
+        jetzt})` -> `{neueEintraege, merkNeu}` nach `_shared/ticker_lauf.mjs`;
+        Lesen/Schreiben von config und merk uebernimmt der Aufrufer. Tests mit
+        den bestehenden Faellen. (M)
+  - [ ] 4.1b3 Edge Function `ticker`: laedt config + merk (service_role), ruft
+        4.1b2, schreibt die Outbox (Doppler ueber `idempotency_key`), speichert
+        merk. Aufruf aus `api.js` nach erfolgreichem push_state, Fehler werden
+        nur geloggt. Test mit Attrappe fuer die Datenbank. (M) (Julian: Funktion
+        veroeffentlichen freigeben)
 - [ ] 4.1c Tests fuer 4.1b mit den bestehenden Faellen aus lib/ (Deno-Tests
       oder Node gegen die geteilte Datei). (M)
 - [ ] 4.1d Ticker-Einstellungen in der App auf Supabase: GET/PUT config und
