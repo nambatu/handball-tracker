@@ -674,9 +674,16 @@ input:focus, select:focus { outline: none; border-color: var(--accent-color); }
 
 .rep-foot { text-align: center; color: #898781; font-size: 10.5px; margin: 26px 0 0; }
 
-@media screen and (max-width: 700px) {
-    /* Breite Tabellen scrollen in sich, statt den ganzen Bericht zu weiten. */
+/* Breite Tabellen scrollen in sich, statt den ganzen Bericht zu weiten -
+   auf JEDER Bildschirmbreite. Frueher nur bis 700 px: auf dem Tablet
+   (768 px) war der Bericht mit anderen Schriften (GitHub-Testrechner)
+   17 px zu breit. Beim Drucken gilt das nicht (nur screen). */
+@media screen {
+    .rep-sheet { max-width: 100%; box-sizing: border-box; }
     .rep-sheet .rep-table { display: block; max-width: 100%; overflow-x: auto; }
+}
+
+@media screen and (max-width: 700px) {
     .rep-sheet { padding: 16px 14px; font-size: 12px; }
     .rep-score-num { font-size: 34px; }
     .rep-team-name { font-size: 15px; }

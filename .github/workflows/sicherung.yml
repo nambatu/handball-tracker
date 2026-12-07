@@ -30,40 +30,50 @@ jobs:
       # "ja" = unbenutzte Avatare (aelter als 7 Tage) wirklich loeschen.
       AVATARE_AUFRAEUMEN: 'ja'
     steps:
+      # Ohne Geheimnis keine Sicherung - aber auch kein roter Lauf jede
+      # Nacht (und keine Fehler-Mail), solange es noch nicht eingetragen ist.
+      # Stattdessen ein gelber Hinweis im Lauf.
       - name: Geheimnis pruefen
+        id: pruefen
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::Das Repository-Geheimnis SUPABASE_SERVICE_ROLE_KEY fehlt. Bitte eintragen: Settings > Secrets and variables > Actions > New repository secret (Anleitung: docs/BETRIEB.md)."
-            exit 1
+            echo "::warning::Keine Sicherung: das Repository-Geheimnis SUPABASE_SERVICE_ROLE_KEY fehlt. Eintragen unter Settings > Secrets and variables > Actions (Anleitung: docs/BETRIEB.md)."
+            echo "vorhanden=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "vorhanden=ja" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Code holen
+        if: steps.pruefen.outputs.vorhanden == 'ja'
         uses: actions/checkout@v4
 
       - name: Node einrichten
+        if: steps.pruefen.outputs.vorhanden == 'ja'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Datum merken
+        if: steps.pruefen.outputs.vorhanden == 'ja'
         id: datum
         run: echo "tag=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       # Exportiert die Tabellen, laedt die Avatare, loescht danach (nur bei
       # AVATARE_AUFRAEUMEN=ja) die unbenutzten. Gesichert wird VOR dem Loeschen.
       - name: Sichern und Avatare aufraeumen
+        if: steps.pruefen.outputs.vorhanden == 'ja'
         run: node scripts/sicherung.mjs
 
       # always(): auch wenn das Aufraeumen scheiterte, soll die Sicherung
       # nicht verloren gehen - aber nur, wenn es sie schon gibt.
       - name: Sicherung verschluesseln
-        if: always() && hashFiles('sicherung/INFO.txt') != ''
+        if: steps.pruefen.outputs.vorhanden == 'ja' && (always() && hashFiles('sicherung/INFO.txt') != '')
         run: |
           tar -czf - sicherung | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
             -pass env:SUPABASE_SERVICE_ROLE_KEY -out "sicherung-${{ steps.datum.outputs.tag }}.tar.gz.enc"
 
       - name: Sicherung als Artefakt ablegen (30 Tage)
-        if: always() && hashFiles('sicherung-*.tar.gz.enc') != ''
+        if: steps.pruefen.outputs.vorhanden == 'ja' && (always() && hashFiles('sicherung-*.tar.gz.enc') != '')
         uses: actions/upload-artifact@v4
         with:
           name: sicherung-${{ steps.datum.outputs.tag }}

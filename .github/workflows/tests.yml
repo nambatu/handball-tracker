@@ -59,6 +59,19 @@ jobs:
 
       - name: Layouttest der Spielansicht
         run: node test/layout/feld.layout.js
+        env:
+          HT_LAYOUT_OUT: layout-bilder
+
+      # Bei einem roten Layouttest die Bildschirmfotos mitnehmen - sonst ist
+      # ein Befund, der nur hier auftritt (andere Schriften), kaum zu finden.
+      - name: Bildschirmfotos bei Fehler ablegen
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: layout-bilder
+          path: layout-bilder
+          retention-days: 7
+          if-no-files-found: ignore
 
       # always(): auch nach einem roten Test das Konto wieder entfernen.
       - name: Testkonto loeschen
